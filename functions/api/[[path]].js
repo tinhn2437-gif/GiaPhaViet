@@ -154,6 +154,17 @@ function photoShard(env, index) {
   return database;
 }
 
+function bytesFromStoredBlob(value) {
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  if (Array.isArray(value)) return Uint8Array.from(value);
+  if (value && typeof value === "object") {
+    const indexes = Object.keys(value).filter((key) => /^\d+$/.test(key)).sort((left, right) => Number(left) - Number(right));
+    if (indexes.length) return Uint8Array.from(indexes.map((key) => Number(value[key])));
+  }
+  return new Uint8Array();
+}
+
 async function selectPhotoShard(env, sizeBytes) {
   const result = await env.DB.prepare(
     "SELECT storage_shard AS shard, COALESCE(SUM(size_bytes), 0) AS bytes FROM photos GROUP BY storage_shard",
@@ -784,13 +795,18 @@ async function handlePhotoGet(request, env, id) {
   ).bind(row.family_id, account.id).first();
   if (!access) return json({ error: "Bạn không có quyền xem ảnh này." }, 403);
   const object = await photoShard(env, row.storage_shard).prepare(
-    "SELECT data, content_type FROM photo_objects WHERE object_key = ?",
+    "SELECT data, content_type, size_bytes FROM photo_objects WHERE object_key = ?",
   ).bind(row.object_key).first();
   if (!object) return json({ error: "Tệp ảnh không còn trong kho lưu trữ." }, 404);
+  const bytes = bytesFromStoredBlob(object.data);
+  if (!bytes.byteLength || bytes.byteLength !== Number(object.size_bytes)) {
+    console.error("Invalid photo blob", row.id, row.storage_shard, bytes.byteLength, object.size_bytes);
+    return json({ error: "Tệp ảnh trong kho lưu trữ không hợp lệ." }, 500);
+  }
   const headers = new Headers({ "Content-Type": object.content_type || row.content_type });
   headers.set("Cache-Control", "private, max-age=86400");
   headers.set("X-Content-Type-Options", "nosniff");
-  return new Response(object.data, { headers });
+  return new Response(bytes, { headers });
 }
 
 async function handleStorage(request, env) {

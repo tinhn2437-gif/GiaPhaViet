@@ -88,7 +88,9 @@ const uploadedPhoto = await api("photos", {
 assert.equal(uploadedPhoto.status, 201, JSON.stringify(uploadedPhoto.data));
 assert.match(uploadedPhoto.data.url, /^\/api\/photos\/photo_/);
 const photoPath = uploadedPhoto.data.url.replace(/^\/api\//, "");
-assert.equal((await api(photoPath, { cookie: first.cookie, family: familyA })).status, 200);
+const ownerPhoto = await api(photoPath, { cookie: first.cookie, family: familyA });
+assert.equal(ownerPhoto.status, 200);
+assert.ok(ownerPhoto.data.length > 0);
 assert.equal((await api(photoPath, { cookie: second.cookie, family: familyA })).status, 403);
 
 const invite = await api("admin/users", {
