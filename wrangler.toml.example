@@ -1,0 +1,17 @@
+name = "<TEN_PAGES_PROJECT>"
+compatibility_date = "2026-07-09"
+pages_build_output_dir = "deploy-public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "<TEN_D1_DATABASE>"
+database_id = "<D1_DATABASE_ID>"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "<TEN_R2_BUCKET>"
+
+[vars]
+SUPPORT_CONTACT = "Liên hệ quản trị hệ thống để mở rộng gói"
+TURNSTILE_SITE_KEY = ""
+

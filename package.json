@@ -1,0 +1,15 @@
+{
+  "name": "gia-pha-viet",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python export_static.py",
+    "dev": "wrangler pages dev deploy-public --port 8790 --persist-to .wrangler/state",
+    "deploy": "wrangler pages deploy deploy-public",
+    "test": "node tests/degree-normalization.mjs && node tests/kinship-seniority.mjs && node tests/account-permissions.mjs && node tests/multitenant-security.mjs",
+    "test:integration": "node tests/multitenant-integration.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.107.1"
+  }
+}

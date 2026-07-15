@@ -1,0 +1,10 @@
+node_modules/
+deploy-public/
+.wrangler/
+.dev.vars
+.env
+wrangler.toml
+backups/
+*.backup.sql
+*.log
+
