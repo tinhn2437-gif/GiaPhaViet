@@ -132,7 +132,7 @@
 
 .platform-summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border: 1px solid #d6b06b;
   background: #fffaf0;
 }

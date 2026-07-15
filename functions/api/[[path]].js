@@ -44,6 +44,7 @@ import {
 
 const MAX_FAMILIES_PER_OWNER = 3;
 const MAX_IMPORT_PEOPLE = 5000;
+const DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES = Math.floor(9.5 * 1024 * 1024 * 1024);
 
 function nowIso() {
   return new Date().toISOString();
@@ -137,9 +138,19 @@ async function familyPhotoBytes(env, familyId) {
   return Number(row?.bytes || 0);
 }
 
+async function globalPhotoBytes(env) {
+  const row = await env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM photos").first();
+  return Number(row?.bytes || 0);
+}
+
 async function storePhotoDataUrl(env, membership, accountId, dataUrl) {
   if (!env.PHOTOS) throw publicError("Kho ảnh R2 chưa được cấu hình.", 503);
   const parsed = parsePhotoDataUrl(dataUrl);
+  const globalLimit = Math.max(0, Number(env.GLOBAL_STORAGE_LIMIT_BYTES || DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES));
+  const globalUsed = await globalPhotoBytes(env);
+  if (globalUsed + parsed.bytes.byteLength > globalLimit) {
+    throw publicError("Dung l\u01b0\u1ee3ng \u1ea3nh to\u00e0n h\u1ec7 th\u1ed1ng \u0111\u00e3 h\u1ebft. Vui l\u00f2ng li\u00ean h\u1ec7 qu\u1ea3n tr\u1ecb.", 503);
+  }
   const used = await familyPhotoBytes(env, membership.family_id);
   if (used + parsed.bytes.byteLength > Number(membership.storage_limit_bytes || 0)) {
     throw publicError(`Gia phả đã hết dung lượng ảnh. ${clean(env.SUPPORT_CONTACT) || "Hãy liên hệ quản trị hệ thống để mở rộng."}`, 403);
@@ -816,7 +827,7 @@ async function handlePlatformFamilies(request, env) {
      FROM families f JOIN accounts a ON a.id = f.owner_account_id
      ORDER BY f.created_at DESC LIMIT 1000`,
   ).all();
-  return json({ families: (result.results || []).map((row) => ({
+  return json({ globalStorageLimitBytes: Math.max(0, Number(env.GLOBAL_STORAGE_LIMIT_BYTES || DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES)), families: (result.results || []).map((row) => ({
     id: row.id,
     slug: row.slug,
     name: row.name,

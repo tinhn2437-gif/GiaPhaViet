@@ -16,6 +16,8 @@ assert.match(api, /WHERE family_id = \? AND person_id = \?/);
 assert.match(api, /WHERE id = \? AND family_id = \?/);
 assert.match(api, /data\.people\.length \+ extra > Number\(membership\.person_limit/);
 assert.match(api, /env\.PHOTOS\.put/);
+assert.match(api, /DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES/);
+assert.match(api, /globalUsed \+ parsed\.bytes\.byteLength > globalLimit/);
 assert.match(api, /family_memberships WHERE family_id = \? AND account_id = \? AND status = 'active'/);
 assert.match(app, /"X-Family-Slug": state\.familySlug/);
 assert.doesNotMatch(app, /0382967057|Nguyễn Hữu|Kỳ Văn/);

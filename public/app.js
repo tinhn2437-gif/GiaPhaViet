@@ -3680,11 +3680,13 @@ async function renderPlatform() {
   }
   const result = await api("/api/platform/families");
   state.platformFamilies = result.families || [];
+  const totalPhotoBytes = state.platformFamilies.reduce((sum, item) => sum + item.photoBytes, 0);
+  const globalStorageLimitBytes = Number(result.globalStorageLimitBytes || 0);
   app.innerHTML = `
     <div class="app-shell platform-shell">
       <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị Gia Phả Việt</h1><p>${state.platformFamilies.length} gia phả trên hệ thống</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
       <main class="platform-dashboard">
-        <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${formatBytes(state.platformFamilies.reduce((sum, item) => sum + item.photoBytes, 0))}</strong><span>Ảnh trên R2</span></div></div>
+        <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${formatBytes(totalPhotoBytes)}</strong><span>Ảnh trên R2</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>R2 còn lại</span></div></div>
         <label class="searchbar platform-search"><span class="search-icon">${icon("search")}</span><input id="platformSearch" placeholder="Tìm tên gia phả, chủ sở hữu hoặc số điện thoại"></label>
         <section class="platform-family-list" id="platformFamilyList">${renderPlatformFamilyRows(state.platformFamilies)}</section>
         <div id="toastRoot"></div>
@@ -3699,7 +3701,7 @@ function renderPlatformFamilyRows(families) {
       <div class="platform-family-main"><strong>${esc(family.name)}</strong><span>${esc(family.ownerName)} · ${esc(family.ownerPhone)} · ${family.peopleCount} người · ${formatBytes(family.photoBytes)}</span></div>
       <select name="plan" aria-label="Gói"><option value="free" ${family.plan === "free" ? "selected" : ""}>Miễn phí</option><option value="extended" ${family.plan === "extended" ? "selected" : ""}>Mở rộng</option></select>
       <label><span>Giới hạn người</span><input name="personLimit" type="number" min="1" max="100000" value="${family.personLimit}"></label>
-      <label><span>Dung lượng ảnh MB</span><input name="storageLimitMb" type="number" min="0" max="10240" value="${Math.round(family.storageLimitBytes / 1024 / 1024)}"></label>
+      <label><span>Dung lượng ảnh MB</span><input name="storageLimitMb" type="number" min="0" max="9728" value="${Math.round(family.storageLimitBytes / 1024 / 1024)}"></label>
       <select name="status" aria-label="Trạng thái"><option value="active" ${family.status === "active" ? "selected" : ""}>Hoạt động</option><option value="suspended" ${family.status === "suspended" ? "selected" : ""}>Tạm khóa</option></select>
       <button class="btn" type="submit">Lưu gói</button>
     </form>

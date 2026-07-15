@@ -14,4 +14,5 @@ bucket_name = "<TEN_R2_BUCKET>"
 [vars]
 SUPPORT_CONTACT = "Liên hệ quản trị hệ thống để mở rộng gói"
 TURNSTILE_SITE_KEY = ""
+GLOBAL_STORAGE_LIMIT_BYTES = "10200547328"
 
