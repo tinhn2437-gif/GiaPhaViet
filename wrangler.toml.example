@@ -7,12 +7,47 @@ binding = "DB"
 database_name = "<TEN_D1_DATABASE>"
 database_id = "<D1_DATABASE_ID>"
 
-[[r2_buckets]]
-binding = "PHOTOS"
-bucket_name = "<TEN_R2_BUCKET>"
+[[d1_databases]]
+binding = "PHOTOS_1"
+database_name = "<TEN_D1_ANH_1>"
+database_id = "<D1_ANH_1_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_2"
+database_name = "<TEN_D1_ANH_2>"
+database_id = "<D1_ANH_2_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_3"
+database_name = "<TEN_D1_ANH_3>"
+database_id = "<D1_ANH_3_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_4"
+database_name = "<TEN_D1_ANH_4>"
+database_id = "<D1_ANH_4_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_5"
+database_name = "<TEN_D1_ANH_5>"
+database_id = "<D1_ANH_5_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_6"
+database_name = "<TEN_D1_ANH_6>"
+database_id = "<D1_ANH_6_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_7"
+database_name = "<TEN_D1_ANH_7>"
+database_id = "<D1_ANH_7_ID>"
+
+[[d1_databases]]
+binding = "PHOTOS_8"
+database_name = "<TEN_D1_ANH_8>"
+database_id = "<D1_ANH_8_ID>"
 
 [vars]
 SUPPORT_CONTACT = "Liên hệ quản trị hệ thống để mở rộng gói"
 TURNSTILE_SITE_KEY = ""
-GLOBAL_STORAGE_LIMIT_BYTES = "10200547328"
-
+GLOBAL_STORAGE_LIMIT_BYTES = "3984588800"

@@ -18,7 +18,7 @@ const state = {
   families: [],
   familyMeta: null,
   account: null,
-  config: { appName: "Gia Phả Việt", freePersonLimit: 15, supportContact: "Liên hệ quản trị hệ thống để mở rộng gói" },
+  config: { appName: "Gia Phả Việt", freePersonLimit: 10, supportContact: "Liên hệ quản trị hệ thống để mở rộng gói" },
   authMode: initialParams.get("register") === "1" ? "register" : "login",
   invitation: null,
   lastInviteLink: "",
@@ -1164,7 +1164,7 @@ function renderViewerAuth() {
           <div class="field"><label>Số điện thoại</label><input name="phone" inputmode="tel" autocomplete="tel" placeholder="Ví dụ: 0912345678" required></div>
           <div class="field"><label>Mật khẩu</label><input name="password" type="password" autocomplete="current-password" required></div>
           ${registering && !state.inviteToken ? `<div class="field"><label>Tên gia phả</label><input name="familyName" placeholder="Ví dụ: Gia phả dòng họ Nguyễn" required></div>` : ""}
-          ${registering ? `<p class="auth-policy">Gói miễn phí lưu tối đa <strong>${Number(state.config.freePersonLimit || 15)} người</strong>. Số điện thoại dùng làm tên đăng nhập; hiện chưa gửi mã OTP.</p>` : ""}
+          ${registering ? `<p class="auth-policy">Gói miễn phí lưu tối đa <strong>${Number(state.config.freePersonLimit || 10)} người</strong>. Số điện thoại dùng làm tên đăng nhập; hiện chưa gửi mã OTP.</p>` : ""}
           ${registering && state.config.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(state.config.turnstileSiteKey)}"></div>` : ""}
           <div class="form-actions">
             <button class="btn" type="submit">${registering ? "Tạo tài khoản" : "Đăng nhập"}</button>
@@ -3036,7 +3036,7 @@ function storageSummary() {
         <span>Ảnh: ${formatBytes(parts.photoBytes)} · ${parts.photoCount || 0} ảnh</span>
         <span>Dữ liệu: ${formatBytes(parts.familyBytes)} · ${parts.peopleCount || 0} người</span>
       </div>
-      <p class="storage-note">Ảnh được lưu riêng trên Cloudflare R2. Gói hiện tại cho phép ${stats.personLimit || state.familyMeta?.personLimit || 15} người; ${esc(stats.supportContact || state.config.supportContact || "liên hệ quản trị để mở rộng")}.</p>
+      <p class="storage-note">Ảnh được lưu trong các kho Cloudflare D1 miễn phí. Gói hiện tại cho phép ${stats.personLimit || state.familyMeta?.personLimit || 10} người; ${esc(stats.supportContact || state.config.supportContact || "liên hệ quản trị để mở rộng")}.</p>
     </div>
   `;
 }
@@ -3686,7 +3686,7 @@ async function renderPlatform() {
     <div class="app-shell platform-shell">
       <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị Gia Phả Việt</h1><p>${state.platformFamilies.length} gia phả trên hệ thống</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
       <main class="platform-dashboard">
-        <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${formatBytes(totalPhotoBytes)}</strong><span>Ảnh trên R2</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>R2 còn lại</span></div></div>
+        <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${formatBytes(totalPhotoBytes)}</strong><span>Ảnh trong D1</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>D1 ảnh còn lại</span></div></div>
         <label class="searchbar platform-search"><span class="search-icon">${icon("search")}</span><input id="platformSearch" placeholder="Tìm tên gia phả, chủ sở hữu hoặc số điện thoại"></label>
         <section class="platform-family-list" id="platformFamilyList">${renderPlatformFamilyRows(state.platformFamilies)}</section>
         <div id="toastRoot"></div>
@@ -3701,7 +3701,7 @@ function renderPlatformFamilyRows(families) {
       <div class="platform-family-main"><strong>${esc(family.name)}</strong><span>${esc(family.ownerName)} · ${esc(family.ownerPhone)} · ${family.peopleCount} người · ${formatBytes(family.photoBytes)}</span></div>
       <select name="plan" aria-label="Gói"><option value="free" ${family.plan === "free" ? "selected" : ""}>Miễn phí</option><option value="extended" ${family.plan === "extended" ? "selected" : ""}>Mở rộng</option></select>
       <label><span>Giới hạn người</span><input name="personLimit" type="number" min="1" max="100000" value="${family.personLimit}"></label>
-      <label><span>Dung lượng ảnh MB</span><input name="storageLimitMb" type="number" min="0" max="9728" value="${Math.round(family.storageLimitBytes / 1024 / 1024)}"></label>
+      <label><span>Dung lượng ảnh MB</span><input name="storageLimitMb" type="number" min="0" max="475" value="${Math.round(family.storageLimitBytes / 1024 / 1024)}"></label>
       <select name="status" aria-label="Trạng thái"><option value="active" ${family.status === "active" ? "selected" : ""}>Hoạt động</option><option value="suspended" ${family.status === "suspended" ? "selected" : ""}>Tạm khóa</option></select>
       <button class="btn" type="submit">Lưu gói</button>
     </form>

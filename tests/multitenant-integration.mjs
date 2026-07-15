@@ -51,7 +51,7 @@ const second = await api("register", {
 assert.equal(second.status, 201, JSON.stringify(second.data));
 const familyB = second.data.family.slug;
 
-for (let index = 1; index <= 15; index += 1) {
+for (let index = 1; index <= 10; index += 1) {
   const created = await api("people", {
     method: "POST",
     cookie: first.cookie,
@@ -61,14 +61,14 @@ for (let index = 1; index <= 15; index += 1) {
   assert.equal(created.status, 201, "Cannot create person " + index + ": " + JSON.stringify(created.data));
 }
 
-const sixteenth = await api("people", {
+const eleventh = await api("people", {
   method: "POST",
   cookie: first.cookie,
   family: familyA,
-  body: { id: "person-16", fullName: "Sixteenth member", gender: "male" },
+  body: { id: "person-11", fullName: "Eleventh member", gender: "male" },
 });
-assert.equal(sixteenth.status, 403);
-assert.match(sixteenth.data.error, /15/);
+assert.equal(eleventh.status, 403);
+assert.match(eleventh.data.error, /10/);
 
 const ownerACannotReadB = await api("people", { cookie: first.cookie, family: familyB });
 assert.equal(ownerACannotReadB.status, 401);
@@ -77,7 +77,19 @@ assert.equal(ownerBCannotReadA.status, 401);
 
 const familyAData = await api("people", { cookie: first.cookie, family: familyA });
 assert.equal(familyAData.status, 200);
-assert.equal(familyAData.data.people.length, 15);
+assert.equal(familyAData.data.people.length, 10);
+
+const uploadedPhoto = await api("photos", {
+  method: "POST",
+  cookie: first.cookie,
+  family: familyA,
+  body: { dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" },
+});
+assert.equal(uploadedPhoto.status, 201, JSON.stringify(uploadedPhoto.data));
+assert.match(uploadedPhoto.data.url, /^\/api\/photos\/photo_/);
+const photoPath = uploadedPhoto.data.url.replace(/^\/api\//, "");
+assert.equal((await api(photoPath, { cookie: first.cookie, family: familyA })).status, 200);
+assert.equal((await api(photoPath, { cookie: second.cookie, family: familyA })).status, 403);
 
 const invite = await api("admin/users", {
   method: "POST",
@@ -97,7 +109,8 @@ assert.equal(joined.status, 200, JSON.stringify(joined.data));
 
 const ownerBCanReadAfterInvite = await api("people", { cookie: second.cookie, family: familyA });
 assert.equal(ownerBCanReadAfterInvite.status, 200);
-assert.equal(ownerBCanReadAfterInvite.data.people.length, 15);
+assert.equal(ownerBCanReadAfterInvite.data.people.length, 10);
+assert.equal((await api(photoPath, { cookie: second.cookie, family: familyA })).status, 200);
 
 const viewerCannotWrite = await api("people", {
   method: "POST",
@@ -106,5 +119,13 @@ const viewerCannotWrite = await api("people", {
   body: { id: "blocked", fullName: "Forbidden member" },
 });
 assert.equal(viewerCannotWrite.status, 403);
+
+const viewerCannotUpload = await api("photos", {
+  method: "POST",
+  cookie: second.cookie,
+  family: familyA,
+  body: { dataUrl: "data:image/png;base64,iVBORw0KGgo=" },
+});
+assert.equal(viewerCannotUpload.status, 403);
 
 console.log("Multi-tenant live integration passed.");

@@ -44,7 +44,9 @@ import {
 
 const MAX_FAMILIES_PER_OWNER = 3;
 const MAX_IMPORT_PEOPLE = 5000;
-const DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES = Math.floor(9.5 * 1024 * 1024 * 1024);
+const PHOTO_SHARD_COUNT = 8;
+const PHOTO_SHARD_SOFT_LIMIT_BYTES = 475 * 1024 * 1024;
+const DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES = PHOTO_SHARD_COUNT * PHOTO_SHARD_SOFT_LIMIT_BYTES;
 
 function nowIso() {
   return new Date().toISOString();
@@ -143,8 +145,30 @@ async function globalPhotoBytes(env) {
   return Number(row?.bytes || 0);
 }
 
+function photoShard(env, index) {
+  const shard = Number(index);
+  const database = Number.isInteger(shard) && shard >= 1 && shard <= PHOTO_SHARD_COUNT
+    ? env[`PHOTOS_${shard}`]
+    : null;
+  if (!database) throw publicError("Kho ảnh D1 chưa được cấu hình đầy đủ.", 503);
+  return database;
+}
+
+async function selectPhotoShard(env, sizeBytes) {
+  const result = await env.DB.prepare(
+    "SELECT storage_shard AS shard, COALESCE(SUM(size_bytes), 0) AS bytes FROM photos GROUP BY storage_shard",
+  ).all();
+  const usage = new Map((result.results || []).map((row) => [Number(row.shard), Number(row.bytes || 0)]));
+  const candidates = Array.from({ length: PHOTO_SHARD_COUNT }, (_, offset) => ({
+    index: offset + 1,
+    usedBytes: usage.get(offset + 1) || 0,
+  })).sort((left, right) => left.usedBytes - right.usedBytes || left.index - right.index);
+  const target = candidates.find((candidate) => candidate.usedBytes + sizeBytes <= PHOTO_SHARD_SOFT_LIMIT_BYTES);
+  if (!target) throw publicError("Dung lượng ảnh miễn phí toàn hệ thống đã hết. Vui lòng liên hệ quản trị.", 503);
+  return { index: target.index, database: photoShard(env, target.index) };
+}
+
 async function storePhotoDataUrl(env, membership, accountId, dataUrl) {
-  if (!env.PHOTOS) throw publicError("Kho ảnh R2 chưa được cấu hình.", 503);
   const parsed = parsePhotoDataUrl(dataUrl);
   const globalLimit = Math.max(0, Number(env.GLOBAL_STORAGE_LIMIT_BYTES || DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES));
   const globalUsed = await globalPhotoBytes(env);
@@ -158,13 +182,18 @@ async function storePhotoDataUrl(env, membership, accountId, dataUrl) {
   const id = randomId("photo");
   const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" })[parsed.contentType] || "bin";
   const objectKey = `${membership.family_id}/${id}.${extension}`;
-  await env.PHOTOS.put(objectKey, parsed.bytes, { httpMetadata: { contentType: parsed.contentType } });
+  const shard = await selectPhotoShard(env, parsed.bytes.byteLength);
+  const binary = parsed.bytes.buffer.slice(parsed.bytes.byteOffset, parsed.bytes.byteOffset + parsed.bytes.byteLength);
+  await shard.database.prepare(
+    "INSERT INTO photo_objects (object_key, data, content_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?)",
+  ).bind(objectKey, binary, parsed.contentType, parsed.bytes.byteLength, nowIso()).run();
   try {
     await env.DB.prepare(
-      "INSERT INTO photos (id, family_id, object_key, content_type, size_bytes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).bind(id, membership.family_id, objectKey, parsed.contentType, parsed.bytes.byteLength, accountId, nowIso()).run();
+      `INSERT INTO photos (id, family_id, object_key, storage_shard, content_type, size_bytes, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, membership.family_id, objectKey, shard.index, parsed.contentType, parsed.bytes.byteLength, accountId, nowIso()).run();
   } catch (error) {
-    await env.PHOTOS.delete(objectKey);
+    await shard.database.prepare("DELETE FROM photo_objects WHERE object_key = ?").bind(objectKey).run();
     throw error;
   }
   return `/api/photos/${id}`;
@@ -195,10 +224,13 @@ async function pruneUnusedPhotos(env, membership, data) {
       // Yêu cầu hỏng sẽ được xử lý khi duyệt.
     }
   }
-  const rows = await env.DB.prepare("SELECT id, object_key FROM photos WHERE family_id = ?").bind(membership.family_id).all();
+  const rows = await env.DB.prepare(
+    "SELECT id, object_key, storage_shard FROM photos WHERE family_id = ?",
+  ).bind(membership.family_id).all();
   const unused = (rows.results || []).filter((row) => !keep.has(row.id));
   for (const row of unused) {
-    if (env.PHOTOS) await env.PHOTOS.delete(row.object_key);
+    await photoShard(env, row.storage_shard).prepare("DELETE FROM photo_objects WHERE object_key = ?")
+      .bind(row.object_key).run();
     await env.DB.prepare("DELETE FROM photos WHERE id = ? AND family_id = ?").bind(row.id, membership.family_id).run();
   }
 }
@@ -743,21 +775,22 @@ async function handlePhotoUpload(request, env) {
 async function handlePhotoGet(request, env, id) {
   const account = await accountFromSession(request, env);
   if (!account) return json({ error: "Bạn cần đăng nhập để xem ảnh." }, 401);
-  const row = await env.DB.prepare("SELECT id, family_id, object_key, content_type FROM photos WHERE id = ?").bind(clean(id)).first();
+  const row = await env.DB.prepare(
+    "SELECT id, family_id, object_key, storage_shard, content_type FROM photos WHERE id = ?",
+  ).bind(clean(id)).first();
   if (!row) return json({ error: "Không tìm thấy ảnh." }, 404);
   const access = await env.DB.prepare(
     "SELECT 1 AS allowed FROM family_memberships WHERE family_id = ? AND account_id = ? AND status = 'active'",
   ).bind(row.family_id, account.id).first();
   if (!access) return json({ error: "Bạn không có quyền xem ảnh này." }, 403);
-  if (!env.PHOTOS) return json({ error: "Kho ảnh chưa được cấu hình." }, 503);
-  const object = await env.PHOTOS.get(row.object_key);
+  const object = await photoShard(env, row.storage_shard).prepare(
+    "SELECT data, content_type FROM photo_objects WHERE object_key = ?",
+  ).bind(row.object_key).first();
   if (!object) return json({ error: "Tệp ảnh không còn trong kho lưu trữ." }, 404);
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set("Content-Type", row.content_type);
+  const headers = new Headers({ "Content-Type": object.content_type || row.content_type });
   headers.set("Cache-Control", "private, max-age=86400");
   headers.set("X-Content-Type-Options", "nosniff");
-  return new Response(object.body, { headers });
+  return new Response(object.data, { headers });
 }
 
 async function handleStorage(request, env) {
@@ -772,7 +805,7 @@ async function handleStorage(request, env) {
   const photoBytes = Number(photos?.bytes || 0);
   const quota = Number(membership.storage_limit_bytes || 0);
   return json({
-    provider: "Cloudflare D1 + R2",
+    provider: "Cloudflare D1 Free (8 kho ảnh)",
     estimated: false,
     usedBytes: photoBytes,
     freeQuotaBytes: quota,
@@ -849,7 +882,7 @@ async function handlePlatformFamilyUpdate(request, env, id) {
   const payload = await bodyJson(request);
   const plan = payload.plan === "extended" ? "extended" : "free";
   const personLimit = Math.max(1, Math.min(100000, Number(payload.personLimit || (plan === "free" ? FREE_PERSON_LIMIT : 1000))));
-  const storageLimitMb = Math.max(0, Math.min(10240, Number(payload.storageLimitMb || (plan === "free" ? 50 : 1024))));
+  const storageLimitMb = Math.max(0, Math.min(475, Number(payload.storageLimitMb || (plan === "free" ? 20 : 100))));
   const status = payload.status === "suspended" ? "suspended" : "active";
   if (plan === "free" && personLimit > FREE_PERSON_LIMIT) return json({ error: `Gói miễn phí không được vượt ${FREE_PERSON_LIMIT} người.` }, 400);
   const family = await env.DB.prepare("SELECT id FROM families WHERE id = ?").bind(clean(id)).first();

@@ -19,8 +19,8 @@ CREATE TABLE IF NOT EXISTS families (
   name TEXT NOT NULL,
   owner_account_id TEXT NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'extended')),
-  person_limit INTEGER NOT NULL DEFAULT 15 CHECK (person_limit >= 1),
-  storage_limit_bytes INTEGER NOT NULL DEFAULT 52428800 CHECK (storage_limit_bytes >= 0),
+  person_limit INTEGER NOT NULL DEFAULT 10 CHECK (person_limit >= 1),
+  storage_limit_bytes INTEGER NOT NULL DEFAULT 20971520 CHECK (storage_limit_bytes >= 0),
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS photos (
   id TEXT PRIMARY KEY,
   family_id TEXT NOT NULL,
   object_key TEXT NOT NULL UNIQUE,
+  storage_shard INTEGER NOT NULL CHECK (storage_shard BETWEEN 1 AND 8),
   content_type TEXT NOT NULL,
   size_bytes INTEGER NOT NULL,
   created_by TEXT NOT NULL,
@@ -106,6 +107,7 @@ CREATE INDEX IF NOT EXISTS memberships_account_idx ON family_memberships(account
 CREATE INDEX IF NOT EXISTS memberships_family_idx ON family_memberships(family_id, status);
 CREATE INDEX IF NOT EXISTS people_family_idx ON family_people(family_id, updated_at);
 CREATE INDEX IF NOT EXISTS photos_family_idx ON photos(family_id, created_at);
+CREATE INDEX IF NOT EXISTS photos_shard_idx ON photos(storage_shard, created_at);
 CREATE INDEX IF NOT EXISTS requests_family_status_idx ON family_change_requests(family_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS requests_account_idx ON family_change_requests(account_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS invites_family_idx ON family_invites(family_id, created_at DESC);

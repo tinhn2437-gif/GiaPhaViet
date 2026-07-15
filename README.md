@@ -1,127 +1,107 @@
 # Gia Phả Việt
 
-Nền tảng tạo gia phả trực tuyến nhiều người dùng. Mỗi gia phả có dữ liệu, ảnh, thành viên và phân quyền riêng. Dự án sử dụng hạ tầng Cloudflare độc lập và khởi tạo từ cơ sở dữ liệu trống.
+Nền tảng tạo nhiều gia phả độc lập trên Cloudflare. Mỗi chủ gia phả tự đăng ký bằng số điện thoại, quản lý dữ liệu của mình và mời thành viên bằng liên kết phân quyền.
 
-## Chức năng
+Kho mã nguồn chỉ chứa chương trình và tài liệu vận hành. Tài khoản, mật khẩu, dữ liệu gia phả và ảnh thật không được lưu trong Git.
 
-- Đăng ký và đăng nhập bằng số điện thoại, mật khẩu.
-- Mỗi chủ tài khoản tự tạo gia phả riêng.
-- Gói miễn phí tối đa 15 người, được kiểm tra tại API chứ không chỉ khóa ở giao diện.
-- Chủ gia phả tạo link mời theo vai trò: người xem, thành viên, trưởng họ hoặc Admin.
-- Thành viên chỉ đề nghị sửa nhánh của mình; Admin duyệt trước khi công khai.
-- Sơ đồ nhiều đời, nhiều vợ/chồng, tìm kiếm, danh sách, bảng vàng, xưng hô và xuất Excel.
-- Ảnh tự nén ở trình duyệt rồi lưu trên Cloudflare R2.
-- Dữ liệu chữ, tài khoản, phân quyền và nhật ký duyệt lưu trên Cloudflare D1.
-- Trang `/platform` dành riêng cho chủ hệ thống để mở gói, tăng số người, tăng dung lượng hoặc tạm khóa gia phả.
+## Chức năng chính
 
-## Cách ly dữ liệu
+- Mỗi tài khoản có thể tạo tối đa 3 gia phả độc lập.
+- Gói miễn phí có tối đa 10 người và 20 MB ảnh cho mỗi gia phả.
+- Người thứ 11 chỉ được thêm sau khi quản trị nền tảng mở gói thủ công.
+- Vai trò gồm chủ gia phả, quản trị, trưởng họ, thành viên và người xem.
+- Thành viên chỉ đề nghị sửa bản thân, vợ/chồng và nhánh con cháu; quản trị duyệt trước khi công khai.
+- Có sơ đồ gia phả, danh sách, bảng vàng, tra cứu xưng hô, nhập/xuất dữ liệu và quản lý lời mời.
+- Toàn bộ website chạy trên Cloudflare Pages, không phụ thuộc máy cá nhân.
 
-Mọi bảng thuộc gia phả đều có `family_id`. Mọi API xem hoặc sửa dữ liệu đều kiểm tra đồng thời:
+## Kiến trúc dữ liệu
 
-1. phiên đăng nhập hợp lệ;
-2. tài khoản còn hoạt động;
-3. tài khoản có membership trong đúng gia phả;
-4. vai trò có đủ quyền cho thao tác;
-5. gia phả chưa bị tạm khóa.
+| Thành phần | Nơi lưu | Nội dung |
+| --- | --- | --- |
+| Mã nguồn | GitHub | HTML, CSS, JavaScript, Functions và tài liệu |
+| Website | Cloudflare Pages | Giao diện và API chạy trực tuyến |
+| Dữ liệu chính | 1 Cloudflare D1 | Tài khoản, quyền, cây gia phả, lời mời và nhật ký |
+| Ảnh | 8 Cloudflare D1 riêng | Dữ liệu ảnh dạng BLOB, được API phân vào kho còn trống nhất |
 
-Ảnh R2 có đường dẫn riêng theo `family_id`; API ảnh kiểm tra membership trước khi trả tệp.
+Mỗi kho ảnh có ngưỡng mềm 475 MB. Tổng ngưỡng ảnh là 3.800 MiB để toàn bộ tài khoản Cloudflare vẫn nằm dưới giới hạn D1 Free 5 GB. Khi hết hạn mức, thao tác ghi bị từ chối, không tự chuyển sang dịch vụ trả phí.
 
-## Cấu trúc
+Mọi bảng dùng `family_id` để tách dữ liệu giữa các gia phả. API luôn kiểm tra phiên đăng nhập, tư cách thành viên và quyền trước khi đọc hoặc sửa.
 
-| Đường dẫn | Nội dung |
-|---|---|
-| `public/app.js` | Giao diện gia phả, đăng ký, dashboard, Admin và trang cấp gói |
-| `public/styles.css` | Giao diện máy tính và điện thoại |
-| `functions/_lib/core.js` | Phiên đăng nhập, mật khẩu, số điện thoại và quyền tenant |
-| `functions/_lib/family.js` | Chuẩn hóa người, quan hệ và phạm vi sửa của thành viên |
-| `functions/api/[[path]].js` | API D1, R2, link mời, quota và quản trị nền tảng |
-| `cloudflare-schema.sql` | Cấu trúc D1 sạch, không có dữ liệu người dùng |
-| `tests/` | Kiểm thử học vị, xưng hô, phân quyền và cách ly tenant |
+## Cấu trúc quan trọng
 
-## Dựng Cloudflare mới
+| Đường dẫn | Công dụng |
+| --- | --- |
+| `public/` | Giao diện người dùng |
+| `functions/api/[[path]].js` | API đa gia phả, xác thực, phân quyền và quota |
+| `functions/_lib/` | Chuẩn hóa dữ liệu, mật khẩu và nghiệp vụ gia phả |
+| `cloudflare-schema.sql` | Cấu trúc D1 chính khi cài mới |
+| `cloudflare-photo-schema.sql` | Cấu trúc cho từng D1 ảnh |
+| `cloudflare-migration-*.sql` | Nâng cấp cơ sở dữ liệu đang chạy |
+| `wrangler.toml.example` | Mẫu cấu hình Cloudflare không chứa bí mật |
+| `tests/` | Kiểm thử quyền, quota, xưng hô và tách dữ liệu |
 
-Không dùng D1, R2 hoặc Pages project của gia phả đang hoạt động.
+## Cài đặt một hệ thống mới
+
+Yêu cầu Node.js, pnpm và một tài khoản Cloudflare Free.
 
 ```powershell
-npm install
-Copy-Item wrangler.toml.example wrangler.toml
+pnpm install
 npx wrangler login
-npx wrangler d1 create <TEN_D1_DATABASE>
-npx wrangler r2 bucket create <TEN_R2_BUCKET>
-npx wrangler pages project create <TEN_PAGES_PROJECT> --production-branch main
+npx wrangler d1 create <TEN_D1_CHINH>
 ```
 
-Điền tên project, tên bucket và D1 Database ID vào `wrangler.toml` cục bộ. Tệp này đã bị Git bỏ qua.
+Tạo thêm 8 D1 dành cho ảnh, từ `<TEN_D1_ANH_1>` đến `<TEN_D1_ANH_8>`. Sao chép `wrangler.toml.example` thành `wrangler.toml`, rồi điền đúng tên và ID của 9 D1. Không commit `wrangler.toml` thật.
 
-Tạo bảng:
+Khởi tạo D1 chính:
 
 ```powershell
-npx wrangler d1 execute <TEN_D1_DATABASE> --remote --file cloudflare-schema.sql
+npx wrangler d1 execute <TEN_D1_CHINH> --remote --file cloudflare-schema.sql
 ```
 
-Trong Cloudflare Pages, tạo các secret:
-
-- `AUTH_SECRET`: chuỗi ngẫu nhiên dài để ký cookie.
-- `PLATFORM_ADMIN_PHONE`: số điện thoại của chủ hệ thống.
-- `PLATFORM_ADMIN_PASSWORD`: mật khẩu riêng của trang `/platform`.
-- `TURNSTILE_SECRET_KEY`: secret Turnstile; để trống khi chạy local.
-
-Tạo biến thường:
-
-- `SUPPORT_CONTACT`: câu liên hệ khi cần mở gói.
-- `TURNSTILE_SITE_KEY`: site key Turnstile.
-
-Không ghi giá trị thật vào GitHub hoặc README.
-
-## Triển khai
+Chạy `cloudflare-photo-schema.sql` lần lượt cho cả 8 D1 ảnh:
 
 ```powershell
-npm test
-python export_static.py
-npx wrangler pages deploy deploy-public
+npx wrangler d1 execute <TEN_D1_ANH_1> --remote --file cloudflare-photo-schema.sql
 ```
 
-## Luồng cấp gói
-
-1. Gia phả mới nhận gói `free`, tối đa 15 người và 50 MB ảnh.
-2. Khi đủ 15 người, API từ chối thêm mới và trả thông tin liên hệ.
-3. Chủ hệ thống mở `/platform`.
-4. Chuyển gói sang `extended`, nhập giới hạn người và dung lượng ảnh cần cấp.
-5. Thay đổi được ghi vào `platform_audit_log`.
-
-Đây là cấp quyền thủ công, chưa có thanh toán trực tuyến.
-
-## Ước tính 10 GB R2
-
-Ước tính phụ thuộc số ảnh và dung lượng sau nén:
-
-| Cách dùng | Dung lượng trung bình | Số người xấp xỉ |
-|---|---:|---:|
-| Chỉ một ảnh đại diện | 0,5 MB/người | khoảng 20.000 người |
-| Ảnh đại diện và 2 ảnh khác | 1,2-2 MB/người | khoảng 5.000-8.500 người |
-| Mỗi gia phả miễn phí dùng đủ 50 MB | 50 MB/gia phả | khoảng 200 gia phả, tương đương 3.000 người ở mức 15 người/gia phả |
-
-Hệ thống giới hạn mỗi ảnh 900 KB và giao diện tự nén ảnh trước khi tải. Đây là ước tính dung lượng, không phải cam kết số người truy cập đồng thời.
-
-Tài liệu Cloudflare hiện hành:
-
-- D1 Free: tối đa 500 MB cho mỗi database và 5 GB tổng trên tài khoản: <https://developers.cloudflare.com/d1/platform/limits/>
-- R2 Standard có 10 GB-tháng miễn phí: <https://developers.cloudflare.com/r2/pricing/>
-- Pages Functions dùng hạn mức Workers Free: <https://developers.cloudflare.com/pages/functions/pricing/>
-
-## Bảo mật còn cần biết
-
-- Đăng ký bằng số điện thoại hiện dùng số điện thoại làm tên đăng nhập, chưa xác minh quyền sở hữu bằng SMS OTP.
-- Turnstile nên được bật trước khi cho đăng ký công khai.
-- SMS OTP thường cần dịch vụ trả phí; chỉ bổ sung sau khi có nhà cung cấp và ngân sách.
-- Không cho Admin của một gia phả đổi mật khẩu tài khoản toàn hệ thống, vì một tài khoản có thể tham gia nhiều gia phả.
-- Cần sao lưu D1 định kỳ và đặt lifecycle/giám sát dung lượng R2.
-
-## Kiểm thử
+Tạo Pages project, sau đó đặt các secret bằng lệnh sau. Không ghi giá trị thật vào README, ảnh chụp hoặc Git:
 
 ```powershell
-npm test
+npx wrangler pages secret put AUTH_SECRET --project-name <TEN_PAGES_PROJECT>
+npx wrangler pages secret put PLATFORM_ADMIN_PHONE --project-name <TEN_PAGES_PROJECT>
+npx wrangler pages secret put PLATFORM_ADMIN_PASSWORD --project-name <TEN_PAGES_PROJECT>
 ```
 
-Bộ kiểm thử kiểm tra cả điều kiện `family_id`, quota 15 người, R2 riêng và quyền sửa theo nhánh.
+`AUTH_SECRET` nên là chuỗi ngẫu nhiên dài ít nhất 64 ký tự. Mật khẩu quản trị nền tảng nên khác mọi mật khẩu cá nhân.
 
+## Kiểm thử và triển khai
+
+```powershell
+pnpm test
+pnpm build
+pnpm deploy
+```
+
+Sau khi triển khai, kiểm tra tối thiểu các trường hợp: đăng ký, đăng nhập, tạo đủ 10 người, chặn người thứ 11, tải/xem ảnh, mở link mời, quyền người xem và quyền thành viên.
+
+## Mở rộng một gia phả
+
+Trang `/platform` chỉ dành cho quản trị nền tảng. Tại đây có thể:
+
+- tìm gia phả theo tên, chủ sở hữu hoặc số điện thoại;
+- chuyển gói từ `free` sang `extended`;
+- tăng giới hạn số người và dung lượng ảnh;
+- khóa hoặc mở lại một gia phả.
+
+Không chỉnh trực tiếp D1 khi có thể thực hiện bằng trang quản trị, vì trang này đồng thời ghi nhật ký thay đổi.
+
+## Bảo trì lâu dài
+
+1. Giữ quyền truy cập GitHub và Cloudflare trong tài liệu bàn giao riêng của gia đình.
+2. Không đưa token, mật khẩu, file `.dev.vars` hoặc `wrangler.toml` thật lên Git.
+3. Trước khi nâng cấp schema, xuất bản sao D1 và thử migration trên bản sao.
+4. Chạy toàn bộ kiểm thử trước mỗi lần triển khai.
+5. Theo dõi số người, dung lượng ảnh và các gia phả gần đầy trong `/platform`.
+6. Khi đổi người quản trị, thay toàn bộ secret và thu hồi phiên đăng nhập cũ.
+
+Các giới hạn, quy tắc phân quyền và cấu trúc dữ liệu nằm trong mã nguồn nên thế hệ sau có thể tiếp tục sửa, mở rộng hoặc chuyển sang hạ tầng khác mà không phụ thuộc người viết ban đầu.

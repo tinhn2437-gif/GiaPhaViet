@@ -1,7 +1,7 @@
 export const SESSION_COOKIE = "gp_session";
 export const PASSWORD_ITERATIONS = 100000;
-export const FREE_PERSON_LIMIT = 15;
-export const FREE_STORAGE_LIMIT_BYTES = 50 * 1024 * 1024;
+export const FREE_PERSON_LIMIT = 10;
+export const FREE_STORAGE_LIMIT_BYTES = 20 * 1024 * 1024;
 export const MAX_PHOTO_BYTES = 900000;
 
 export function json(data, status = 200, headers = {}) {
@@ -266,4 +266,3 @@ export async function verifyTurnstile(request, env, token) {
   const result = await response.json().catch(() => ({}));
   return result.success === true;
 }
-
