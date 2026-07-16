@@ -42,7 +42,7 @@ import {
   referencedPhotoIds,
 } from "../_lib/family.js";
 
-const MAX_FAMILIES_PER_OWNER = 3;
+const MAX_FAMILIES_PER_OWNER = 1;
 const MAX_IMPORT_PEOPLE = 5000;
 const PHOTO_SHARD_COUNT = 8;
 const PHOTO_SHARD_SOFT_LIMIT_BYTES = 475 * 1024 * 1024;
@@ -914,6 +914,66 @@ async function handlePlatformFamilyUpdate(request, env, id) {
   return json({ ok: true, plan, personLimit, storageLimitMb, status });
 }
 
+async function deletePhotoObjects(env, rows) {
+  for (let shard = 1; shard <= PHOTO_SHARD_COUNT; shard += 1) {
+    const objects = rows.filter((row) => Number(row.storage_shard) === shard);
+    for (let offset = 0; offset < objects.length; offset += 80) {
+      const statements = objects.slice(offset, offset + 80).map((row) => photoShard(env, shard)
+        .prepare("DELETE FROM photo_objects WHERE object_key = ?")
+        .bind(row.object_key));
+      if (statements.length) await photoShard(env, shard).batch(statements);
+    }
+  }
+}
+
+async function handlePlatformFamilyDelete(request, env, id) {
+  if (!await platformFromSession(request, env)) return json({ error: "Bạn cần đăng nhập quản trị hệ thống." }, 401);
+  const payload = await bodyJson(request);
+  const family = await env.DB.prepare(
+    `SELECT f.id, f.name, f.slug, f.owner_account_id, a.display_name AS owner_name,
+      a.phone_display AS owner_phone,
+      (SELECT COUNT(*) FROM family_people p WHERE p.family_id = f.id) AS people_count,
+      (SELECT COUNT(*) FROM family_memberships m WHERE m.family_id = f.id) AS member_count
+     FROM families f JOIN accounts a ON a.id = f.owner_account_id
+     WHERE f.id = ?`,
+  ).bind(clean(id)).first();
+  if (!family) return json({ error: "Không tìm thấy gia phả." }, 404);
+  if (clean(payload.confirmName) !== clean(family.name)) {
+    return json({ error: "Tên xác nhận không khớp. Gia phả chưa bị xóa." }, 400);
+  }
+
+  const photos = await env.DB.prepare(
+    "SELECT object_key, storage_shard, size_bytes FROM photos WHERE family_id = ?",
+  ).bind(family.id).all();
+  const photoRows = photos.results || [];
+  await deletePhotoObjects(env, photoRows);
+
+  const detail = {
+    name: family.name,
+    slug: family.slug,
+    ownerAccountId: family.owner_account_id,
+    ownerName: family.owner_name,
+    ownerPhone: family.owner_phone,
+    peopleCount: Number(family.people_count || 0),
+    memberCount: Number(family.member_count || 0),
+    photoCount: photoRows.length,
+    photoBytes: photoRows.reduce((sum, row) => sum + Number(row.size_bytes || 0), 0),
+  };
+  const deletedAt = nowIso();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM family_change_requests WHERE family_id = ?").bind(family.id),
+    env.DB.prepare("DELETE FROM family_invites WHERE family_id = ?").bind(family.id),
+    env.DB.prepare("DELETE FROM family_people WHERE family_id = ?").bind(family.id),
+    env.DB.prepare("DELETE FROM family_memberships WHERE family_id = ?").bind(family.id),
+    env.DB.prepare("DELETE FROM photos WHERE family_id = ?").bind(family.id),
+    env.DB.prepare("DELETE FROM families WHERE id = ?").bind(family.id),
+    env.DB.prepare(
+      "INSERT INTO platform_audit_log (id, action, family_id, detail_json, created_at) VALUES (?, 'delete-family', ?, ?, ?)",
+    ).bind(randomId("audit"), family.id, JSON.stringify(detail), deletedAt),
+  ]);
+  return json({ ok: true, deletedFamily: { id: family.id, name: family.name } });
+}
+
 export async function onRequest(context) {
   try {
     const { request, env } = context;
@@ -963,6 +1023,7 @@ export async function onRequest(context) {
     if (method === "GET" && path === "platform/me") return await handlePlatformMe(request, env);
     if (method === "GET" && path === "platform/families") return await handlePlatformFamilies(request, env);
     if (method === "PUT" && parts[0] === "platform" && parts[1] === "families" && parts[2]) return await handlePlatformFamilyUpdate(request, env, decodeURIComponent(parts[2]));
+    if (method === "DELETE" && parts[0] === "platform" && parts[1] === "families" && parts[2]) return await handlePlatformFamilyDelete(request, env, decodeURIComponent(parts[2]));
 
     return json({ error: "Không tìm thấy." }, 404);
   } catch (error) {

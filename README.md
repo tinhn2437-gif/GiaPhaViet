@@ -6,10 +6,10 @@ Kho mã nguồn chỉ chứa chương trình và tài liệu vận hành. Tài k
 
 ## Chức năng chính
 
-- Mỗi tài khoản có thể tạo tối đa 3 gia phả độc lập.
+- Mỗi tài khoản đăng ký thông thường là chủ của 1 gia phả độc lập. Toàn nền tảng có thể phục vụ nhiều gia phả của nhiều chủ khác nhau.
 - Gói miễn phí có tối đa 10 người và 20 MB ảnh cho mỗi gia phả.
 - Người thứ 11 chỉ được thêm sau khi quản trị nền tảng mở gói thủ công.
-- Vai trò gồm chủ gia phả, quản trị, trưởng họ, thành viên và người xem.
+- Vai trò trong từng gia phả gồm chủ gia phả, Admin gia phả, trưởng họ, thành viên và người xem. Quản trị hệ thống là tài khoản riêng của chủ nền tảng.
 - Thành viên chỉ đề nghị sửa bản thân, vợ/chồng và nhánh con cháu; quản trị duyệt trước khi công khai.
 - Có sơ đồ gia phả, danh sách, bảng vàng, tra cứu xưng hô, nhập/xuất dữ liệu và quản lý lời mời.
 - Toàn bộ website chạy trên Cloudflare Pages, không phụ thuộc máy cá nhân.
@@ -86,14 +86,15 @@ Sau khi triển khai, kiểm tra tối thiểu các trường hợp: đăng ký,
 
 ## Mở rộng một gia phả
 
-Trang `/platform` chỉ dành cho quản trị nền tảng. Tại đây có thể:
+Trang `/platform` là cổng quản trị độc lập, chỉ dành cho quản trị nền tảng. Trang `/admin` thuộc về chủ hoặc người được cấp quyền trong từng gia phả. Tại `/platform` có thể:
 
 - tìm gia phả theo tên, chủ sở hữu hoặc số điện thoại;
 - chuyển gói từ `free` sang `extended`;
 - tăng giới hạn số người và dung lượng ảnh;
-- khóa hoặc mở lại một gia phả.
+- khóa hoặc mở lại một gia phả;
+- xóa vĩnh viễn một gia phả cùng dữ liệu, quyền truy cập và ảnh sau bước xác nhận tên.
 
-Không chỉnh trực tiếp D1 khi có thể thực hiện bằng trang quản trị, vì trang này đồng thời ghi nhật ký thay đổi.
+Người dùng thông thường không nhìn thấy trang này và không phải quản trị nền tảng. Họ chỉ là chủ hoặc thành viên trong gia phả đã được cấp quyền. Không chỉnh trực tiếp D1 khi có thể thực hiện bằng trang quản trị, vì trang này đồng thời ghi nhật ký thay đổi.
 
 ## Bảo trì lâu dài
 

@@ -4,6 +4,7 @@ import fs from "node:fs";
 const api = fs.readFileSync(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
 const schema = fs.readFileSync(new URL("../cloudflare-schema.sql", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+const build = fs.readFileSync(new URL("../export_static.py", import.meta.url), "utf8");
 
 for (const table of ["family_memberships", "family_people", "photos", "family_change_requests", "family_invites"]) {
   const block = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`));
@@ -21,7 +22,16 @@ assert.match(api, /storage_shard/);
 assert.match(api, /DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES/);
 assert.match(api, /globalUsed \+ parsed\.bytes\.byteLength > globalLimit/);
 assert.match(api, /family_memberships WHERE family_id = \? AND account_id = \? AND status = 'active'/);
+assert.match(api, /const MAX_FAMILIES_PER_OWNER = 1/);
+assert.match(api, /platformFromSession\(request, env\)[\s\S]*handlePlatformFamilyDelete/);
+assert.match(api, /DELETE FROM families WHERE id = \?/);
+assert.match(api, /'delete-family'/);
 assert.match(app, /"X-Family-Slug": state\.familySlug/);
 assert.doesNotMatch(app, /0382967057|Nguyễn Hữu|Kỳ Văn/);
+assert.doesNotMatch(app, /Các gia phả|Tạo thêm gia phả/);
+assert.match(app, /Quản trị hệ thống Gia Phả Việt/);
+assert.match(app, /deletePlatformFamily/);
+assert.match(build, /OUT_DIR \/ "platform\.html"/);
+assert.match(build, /OUT_DIR \/ "admin\.html"/);
 
 console.log("Multi-tenant isolation and quota regression passed.");

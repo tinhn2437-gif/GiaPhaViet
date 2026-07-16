@@ -11,8 +11,8 @@ const state = {
   scale: 0.82,
   pan: { x: 60, y: 40 },
   hasAutoFitTree: false,
-  isAdmin: location.pathname === "/admin",
-  isPlatform: location.pathname === "/platform",
+  isAdmin: /^\/admin\/?$/.test(location.pathname),
+  isPlatform: /^\/platform\/?$/.test(location.pathname),
   familySlug: String(initialParams.get("family") || "").trim().toLowerCase(),
   inviteToken: String(initialParams.get("invite") || "").trim(),
   families: [],
@@ -255,8 +255,8 @@ function personById(id) {
 }
 
 function roleLabel(role, isRoot = false) {
-  if (isRoot) return "Admin gốc";
-  return ({ admin: "Admin", clan_head: "Trưởng họ", member: "Thành viên", viewer: "Người xem" })[role] || "Người xem";
+  if (isRoot) return "Chủ gia phả";
+  return ({ admin: "Admin gia phả", clan_head: "Trưởng họ", member: "Thành viên", viewer: "Người xem" })[role] || "Người xem";
 }
 
 function adminCanManageAccounts() {
@@ -1202,40 +1202,28 @@ function ensureTurnstile() {
 }
 
 function renderFamilyDashboard(message = "") {
+  const ownFamily = state.families.find((family) => family.role === "owner") || state.families[0] || null;
   app.innerHTML = `
     <div class="app-shell dashboard-shell">
       ${topbar(false)}
       <main class="family-dashboard">
         <section class="dashboard-head">
           <div>
-            <span class="eyebrow">Tài khoản của bạn</span>
-            <h2>Chọn gia phả để tiếp tục</h2>
+            <span class="eyebrow">Quyền truy cập</span>
+            <h2>${state.inviteToken ? "Xác nhận lời mời vào gia phả" : "Không thể mở gia phả này"}</h2>
             <p>${esc(state.account?.displayName || state.viewerUser?.displayName || "Thành viên")} · ${esc(state.account?.phone || state.viewerUser?.username || "")}</p>
           </div>
           <button class="ghost-btn" id="viewerLogoutBtn" type="button">Đăng xuất</button>
         </section>
         ${message ? `<p class="dashboard-message">${esc(message)}</p>` : ""}
         ${state.inviteToken ? `<section class="invite-accept-box"><div><strong>Lời mời tham gia ${esc(state.invitation?.familyName || "gia phả")}</strong><span>Nhấn xác nhận để được cấp đúng quyền.</span></div><button class="btn" id="acceptInviteBtn" type="button">Nhận lời mời</button></section>` : ""}
-        <section class="family-grid">
-          ${state.families.length ? state.families.map((family) => `
-            <article class="family-choice">
-              <div class="family-choice-mark">${esc(initials(family.name))}</div>
-              <div><h3>${esc(family.name)}</h3><p>${esc(roleLabel(family.role === "owner" ? "admin" : family.role, family.role === "owner"))} · ${family.plan === "free" ? `Miễn phí ${family.personLimit} người` : `Đã mở ${family.personLimit} người`}</p></div>
-              <div class="family-choice-actions"><button class="btn choose-family" data-family-slug="${esc(family.slug)}" type="button">Mở gia phả</button>${family.role !== "viewer" ? `<button class="ghost-btn manage-family" data-family-slug="${esc(family.slug)}" type="button">Quản lý</button>` : ""}</div>
-            </article>
-          `).join("") : `<div class="empty-state">Tài khoản chưa có gia phả nào.</div>`}
-        </section>
-        <section class="create-family-box">
-          <div><h3>Tạo thêm gia phả</h3><p>Mỗi gia phả có dữ liệu và thành viên hoàn toàn tách biệt.</p></div>
-          <form id="createFamilyForm"><input name="familyName" placeholder="Tên gia phả mới" required><button class="btn" type="submit">Tạo mới</button></form>
-        </section>
+        ${!state.inviteToken && ownFamily ? `<section class="invite-accept-box"><div><strong>${esc(ownFamily.name)}</strong><span>${esc(roleLabel(ownFamily.role === "owner" ? "admin" : ownFamily.role, ownFamily.role === "owner"))}</span></div><button class="btn" id="openOwnFamilyBtn" type="button">Mở gia phả của tôi</button></section>` : ""}
+        ${!state.inviteToken && !ownFamily ? `<p class="dashboard-message">Tài khoản này chưa được chủ gia phả cấp quyền. Hãy mở đúng liên kết mời hoặc liên hệ người đã tạo gia phả.</p>` : ""}
         <div id="toastRoot"></div>
       </main>
     </div>
   `;
-  $$(".choose-family").forEach((button) => button.addEventListener("click", () => switchToFamily(button.dataset.familySlug, "/")));
-  $$(".manage-family").forEach((button) => button.addEventListener("click", () => switchToFamily(button.dataset.familySlug, "/admin")));
-  $("#createFamilyForm")?.addEventListener("submit", createFamily);
+  $("#openOwnFamilyBtn")?.addEventListener("click", () => switchToFamily(ownFamily.slug, preferredFamilyPath(ownFamily)));
   $("#acceptInviteBtn")?.addEventListener("click", acceptInvite);
   $("#viewerLogoutBtn")?.addEventListener("click", logoutViewer);
 }
@@ -1333,7 +1321,6 @@ function topbar(admin) {
         </div>
       </a>
       <nav class="nav-actions">
-        ${state.viewerAuthenticated ? `<a class="ghost-btn" href="/">Các gia phả</a>` : ""}
         ${state.familySlug ? `<a class="ghost-btn" href="${familyUrl("/")}">Trang xem</a>` : ""}
         ${state.staticMode || !state.familySlug || activeRole === "viewer" ? "" : `<a class="btn" href="${familyUrl("/admin")}">${updateLabel}</a>`}
         ${!admin && state.viewerAuthenticated ? `<button class="ghost-btn" id="viewerLogoutBtn" type="button">Đăng xuất</button>` : ""}
@@ -2623,20 +2610,6 @@ async function logoutViewer() {
   renderViewerAuth();
 }
 
-async function createFamily(event) {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  try {
-    const family = await api("/api/families", {
-      method: "POST",
-      body: JSON.stringify({ familyName: form.get("familyName") }),
-    });
-    switchToFamily(family.slug, "/admin");
-  } catch (error) {
-    toast(error.message);
-  }
-}
-
 async function acceptInvite(redirect = true) {
   if (!state.inviteToken) return;
   try {
@@ -2871,7 +2844,7 @@ function accountRoleOptions(selected) {
     ["viewer", "Người xem"],
     ["member", "Thành viên"],
     ["clan_head", "Trưởng họ"],
-    ["admin", "Admin"],
+    ["admin", "Admin gia phả"],
   ].map(([value, label]) => `<option value="${value}" ${selected === value ? "selected" : ""}>${label}</option>`).join("");
 }
 
@@ -2885,7 +2858,7 @@ function renderAccountManagement() {
         <span><strong>Người xem</strong> chỉ đọc</span>
         <span><strong>Thành viên</strong> sửa nhánh của mình, chờ duyệt</span>
         <span><strong>Trưởng họ</strong> sửa toàn bộ gia phả</span>
-        <span><strong>Admin</strong> sửa dữ liệu và cấp quyền</span>
+        <span><strong>Admin gia phả</strong> sửa dữ liệu và cấp quyền</span>
       </div>
       <form id="viewerAccountForm" class="viewer-account-form">
         <select name="role" aria-label="Loại tài khoản">${accountRoleOptions("viewer")}</select>
@@ -3705,7 +3678,7 @@ async function renderPlatform() {
   if (!me.authenticated) {
     app.innerHTML = `
       <div class="app-shell platform-shell">
-        <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị Gia Phả Việt</h1><p>Khu vực cấp gói của chủ hệ thống</p></div></a></header>
+        <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị hệ thống Gia Phả Việt</h1><p>Dành riêng cho quản trị nền tảng</p></div></a></header>
         <main class="login-screen"><form class="login-panel" id="platformLoginForm"><h2>Đăng nhập quản trị hệ thống</h2><div class="field"><label>Số điện thoại</label><input name="phone" inputmode="tel" autocomplete="username" required></div><div class="field"><label>Mật khẩu</label><input name="password" type="password" autocomplete="current-password" required></div><div class="form-actions"><button class="btn" type="submit">Đăng nhập</button></div></form><div id="toastRoot"></div></main>
       </div>`;
     $("#platformLoginForm").addEventListener("submit", platformLogin);
@@ -3717,7 +3690,7 @@ async function renderPlatform() {
   const globalStorageLimitBytes = Number(result.globalStorageLimitBytes || 0);
   app.innerHTML = `
     <div class="app-shell platform-shell">
-      <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị Gia Phả Việt</h1><p>${state.platformFamilies.length} gia phả trên hệ thống</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
+      <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị hệ thống Gia Phả Việt</h1><p>${state.platformFamilies.length} gia phả trên hệ thống</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
       <main class="platform-dashboard">
         <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${formatBytes(totalPhotoBytes)}</strong><span>Ảnh trong D1</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>D1 ảnh còn lại</span></div></div>
         <label class="searchbar platform-search"><span class="search-icon">${icon("search")}</span><input id="platformSearch" placeholder="Tìm tên gia phả, chủ sở hữu hoặc số điện thoại"></label>
@@ -3730,13 +3703,13 @@ async function renderPlatform() {
 
 function renderPlatformFamilyRows(families) {
   return families.map((family) => `
-    <form class="platform-family-row" data-family-id="${esc(family.id)}" data-search="${esc(normalizeText(`${family.name} ${family.ownerName} ${family.ownerPhone}`))}">
-      <div class="platform-family-main"><strong>${esc(family.name)}</strong><span>${esc(family.ownerName)} · ${esc(family.ownerPhone)} · ${family.peopleCount} người · ${formatBytes(family.photoBytes)}</span></div>
-      <select name="plan" aria-label="Gói"><option value="free" ${family.plan === "free" ? "selected" : ""}>Miễn phí</option><option value="extended" ${family.plan === "extended" ? "selected" : ""}>Mở rộng</option></select>
+    <form class="platform-family-row" data-family-id="${esc(family.id)}" data-family-name="${esc(family.name)}" data-search="${esc(normalizeText(`${family.name} ${family.ownerName} ${family.ownerPhone}`))}">
+      <div class="platform-family-main"><strong>${esc(family.name)}</strong><span>Chủ gia phả: ${esc(family.ownerName)} · ${esc(family.ownerPhone)}</span><span>${family.peopleCount} người · ${family.memberCount} tài khoản · ${formatBytes(family.photoBytes)} ảnh</span></div>
+      <label><span>Gói sử dụng</span><select name="plan"><option value="free" ${family.plan === "free" ? "selected" : ""}>Miễn phí</option><option value="extended" ${family.plan === "extended" ? "selected" : ""}>Mở rộng</option></select></label>
       <label><span>Giới hạn người</span><input name="personLimit" type="number" min="1" max="100000" value="${family.personLimit}"></label>
       <label><span>Dung lượng ảnh MB</span><input name="storageLimitMb" type="number" min="0" max="475" value="${Math.round(family.storageLimitBytes / 1024 / 1024)}"></label>
-      <select name="status" aria-label="Trạng thái"><option value="active" ${family.status === "active" ? "selected" : ""}>Hoạt động</option><option value="suspended" ${family.status === "suspended" ? "selected" : ""}>Tạm khóa</option></select>
-      <button class="btn" type="submit">Lưu gói</button>
+      <label><span>Trạng thái</span><select name="status"><option value="active" ${family.status === "active" ? "selected" : ""}>Hoạt động</option><option value="suspended" ${family.status === "suspended" ? "selected" : ""}>Tạm khóa</option></select></label>
+      <div class="platform-family-actions"><button class="btn" type="submit">Lưu thay đổi</button><button class="danger-btn delete-platform-family" type="button">Xóa gia phả</button></div>
     </form>
   `).join("") || `<div class="empty-state">Chưa có gia phả nào.</div>`;
 }
@@ -3747,6 +3720,7 @@ function bindPlatform() {
     location.reload();
   });
   $$(".platform-family-row").forEach((form) => form.addEventListener("submit", updatePlatformFamily));
+  $$(".delete-platform-family").forEach((button) => button.addEventListener("click", () => deletePlatformFamily(button.closest(".platform-family-row"))));
   $("#platformSearch")?.addEventListener("input", (event) => {
     const query = normalizeText(event.target.value);
     $$(".platform-family-row").forEach((row) => { row.hidden = query && !row.dataset.search.includes(query); });
@@ -3778,7 +3752,29 @@ async function updatePlatformFamily(event) {
         status: form.get("status"),
       }),
     });
-    toast("Đã cập nhật gói gia phả.");
+    await renderPlatform();
+    toast("Đã cập nhật quyền và trạng thái gia phả.");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function deletePlatformFamily(element) {
+  if (!element) return;
+  const familyName = element.dataset.familyName || "";
+  const confirmation = prompt(`Xóa vĩnh viễn \"${familyName}\" cùng toàn bộ thành viên, tài khoản được cấp quyền và ảnh?\n\nNhập chính xác tên gia phả để xác nhận:`);
+  if (confirmation === null) return;
+  if (confirmation.trim() !== familyName.trim()) {
+    toast("Tên xác nhận không khớp. Gia phả chưa bị xóa.");
+    return;
+  }
+  try {
+    await api(`/api/platform/families/${encodeURIComponent(element.dataset.familyId)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ confirmName: confirmation }),
+    });
+    await renderPlatform();
+    toast(`Đã xóa gia phả ${familyName}.`);
   } catch (error) {
     toast(error.message);
   }
@@ -3798,8 +3794,8 @@ async function start() {
       renderFamilyDashboard();
       return;
     }
-    if (!state.familySlug && state.families.length === 1) {
-      const family = state.families[0];
+    if (!state.familySlug && state.families.length) {
+      const family = state.families.find((item) => item.role === "owner") || state.families[0];
       const path = state.isAdmin ? "/admin" : preferredFamilyPath(family);
       state.familySlug = family.slug;
       state.isAdmin = path === "/admin";

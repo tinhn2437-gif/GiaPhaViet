@@ -11,6 +11,9 @@ def main():
     if OUT_DIR.exists():
         shutil.rmtree(OUT_DIR)
     shutil.copytree(PUBLIC_DIR, OUT_DIR)
+    index_file = OUT_DIR / "index.html"
+    shutil.copy2(index_file, OUT_DIR / "admin.html")
+    shutil.copy2(index_file, OUT_DIR / "platform.html")
     (OUT_DIR / ".nojekyll").write_text("", encoding="utf-8")
     print("Created deploy-public")
 

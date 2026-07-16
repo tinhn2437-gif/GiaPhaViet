@@ -172,7 +172,7 @@
 
 .platform-family-row {
   display: grid;
-  grid-template-columns: minmax(240px, 1.6fr) 120px 130px 150px 120px auto;
+  grid-template-columns: minmax(250px, 1.6fr) 120px 130px 150px 130px minmax(210px, auto);
   align-items: end;
   gap: 9px;
   padding: 14px;
@@ -186,10 +186,13 @@
 .platform-family-row label { display: grid; gap: 4px; color: #745c40; font-size: 11px; font-weight: 700; }
 .platform-family-row input,
 .platform-family-row select { width: 100%; min-width: 0; }
+.platform-family-actions { display: flex; align-items: center; gap: 7px; }
+.platform-family-actions > button { white-space: nowrap; }
 
 @media (max-width: 900px) {
   .platform-family-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .platform-family-main { grid-column: 1 / -1; }
+  .platform-family-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
 
 @media (max-width: 640px) {
@@ -205,10 +208,15 @@
   .invite-accept-box { align-items: stretch; flex-direction: column; }
   .create-family-box form { min-width: 0; flex-direction: column; }
   .role-guide { grid-template-columns: 1fr; }
-  .platform-summary { grid-template-columns: 1fr; }
-  .platform-summary > div { border-right: 0; border-bottom: 1px solid #dfc28b; }
+  .platform-shell .brand h1 { max-width: 185px; white-space: normal; overflow: visible; text-overflow: clip; font-size: 15px; line-height: 1.15; }
+  .platform-shell .brand p { display: none; }
+  .platform-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-summary > div { padding: 13px; border-right: 1px solid #dfc28b; border-bottom: 1px solid #dfc28b; }
+  .platform-summary > div:nth-child(2n) { border-right: 0; }
+  .platform-summary strong { font-size: 21px; }
   .platform-family-row { grid-template-columns: 1fr; }
   .platform-family-main { grid-column: auto; }
+  .platform-family-actions { grid-column: auto; display: grid; grid-template-columns: 1fr 1fr; }
 }
 
 .personal-call-chip {
