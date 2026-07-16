@@ -219,6 +219,14 @@ function selectedFamily() {
   return state.families.find((family) => family.slug === state.familySlug) || null;
 }
 
+function familyCanUpdate(family) {
+  return !!family && ["owner", "admin", "clan_head", "member"].includes(family.role);
+}
+
+function preferredFamilyPath(family) {
+  return familyCanUpdate(family) ? "/admin" : "/";
+}
+
 function switchToFamily(slug, path = "/") {
   location.href = familyUrl(path, slug);
 }
@@ -1165,6 +1173,7 @@ function renderViewerAuth() {
           <div class="field"><label>Mật khẩu</label><input name="password" type="password" autocomplete="current-password" required></div>
           ${registering && !state.inviteToken ? `<div class="field"><label>Tên gia phả</label><input name="familyName" placeholder="Ví dụ: Gia phả dòng họ Nguyễn" required></div>` : ""}
           ${registering ? `<p class="auth-policy">Gói miễn phí lưu tối đa <strong>${Number(state.config.freePersonLimit || 10)} người</strong>. Số điện thoại dùng làm tên đăng nhập; hiện chưa gửi mã OTP.</p>` : ""}
+          <p class="privacy-notice"><strong>Gia phả riêng tư:</strong> biết đường link không có nghĩa là xem được dữ liệu. Chỉ chủ gia phả và tài khoản đã nhận lời mời mới được truy cập.</p>
           ${registering && state.config.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(state.config.turnstileSiteKey)}"></div>` : ""}
           <div class="form-actions">
             <button class="btn" type="submit">${registering ? "Tạo tài khoản" : "Đăng nhập"}</button>
@@ -2553,6 +2562,7 @@ async function handleViewerAuth(event) {
   const form = new FormData(formElement);
   const phone = String(form.get("phone") || "").trim();
   const password = String(form.get("password") || "").trim();
+  let registeredFamily = null;
   try {
     if (state.authMode === "register") {
       const result = await api("/api/register", {
@@ -2566,7 +2576,13 @@ async function handleViewerAuth(event) {
           turnstileToken: form.get("cf-turnstile-response"),
         }),
       });
+      registeredFamily = result.family || null;
       state.familySlug = result.family?.slug || state.familySlug;
+      if (!state.inviteToken && registeredFamily?.role === "owner") {
+        state.viewerSessionError = "";
+        switchToFamily(state.familySlug, "/admin");
+        return;
+      }
     } else {
       await api("/api/view-login", {
         method: "POST",
@@ -2577,7 +2593,10 @@ async function handleViewerAuth(event) {
     if (state.inviteToken && state.authMode !== "register") await acceptInvite(false);
     if (!state.familySlug && state.families.length === 1) state.familySlug = state.families[0].slug;
     state.viewerSessionError = "";
-    if (state.familySlug) switchToFamily(state.familySlug, state.isAdmin ? "/admin" : "/");
+    if (state.familySlug) {
+      const family = selectedFamily() || registeredFamily;
+      switchToFamily(state.familySlug, state.isAdmin ? "/admin" : preferredFamilyPath(family));
+    }
     else renderFamilyDashboard();
   } catch (error) {
     toast(error.message);
@@ -2628,7 +2647,7 @@ async function acceptInvite(redirect = true) {
     state.inviteToken = "";
     state.familySlug = result.familySlug;
     await loadViewerSession();
-    if (redirect) switchToFamily(result.familySlug, "/");
+    if (redirect) switchToFamily(result.familySlug, preferredFamilyPath(selectedFamily()));
   } catch (error) {
     toast(error.message);
   }
@@ -2861,7 +2880,13 @@ function renderAccountManagement() {
   return `
     <div class="viewer-account-box">
       <h3>Chia sẻ và phân quyền</h3>
-      <p class="notice">Tạo liên kết mời rồi gửi riêng cho người cần cấp quyền. Gắn đúng danh tính để tính cách xưng hô và giới hạn quyền sửa.</p>
+      <p class="notice">Tạo liên kết mời rồi gửi riêng cho người cần cấp quyền. Người chưa nhận lời mời không thể xem dữ liệu dù biết link gia phả.</p>
+      <div class="role-guide">
+        <span><strong>Người xem</strong> chỉ đọc</span>
+        <span><strong>Thành viên</strong> sửa nhánh của mình, chờ duyệt</span>
+        <span><strong>Trưởng họ</strong> sửa toàn bộ gia phả</span>
+        <span><strong>Admin</strong> sửa dữ liệu và cấp quyền</span>
+      </div>
       <form id="viewerAccountForm" class="viewer-account-form">
         <select name="role" aria-label="Loại tài khoản">${accountRoleOptions("viewer")}</select>
         ${accountIdentitySelect()}
@@ -2939,6 +2964,7 @@ function renderAdminPanel() {
   const people = scoredPeople.map((item) => item.person);
   const suggestions = adminQuery ? scoredPeople.slice(0, 7).map((item) => item.person) : [];
   const editing = (editableIds.has(state.editingId) ? personById(state.editingId) : null) || { ...emptyPerson };
+  const isEmptyFamily = adminCanEditAll() && state.data.people.length === 0;
   app.innerHTML = `
     <div class="app-shell">
       ${topbar(true)}
@@ -2959,7 +2985,7 @@ function renderAdminPanel() {
                 </div>
               ` : adminQuery ? `<p class="notice admin-search-empty">Không thấy tên phù hợp. Hãy thử gỡ dấu hoặc nhập ít chữ hơn.</p>` : ""}
               <div class="import-actions">
-                ${state.currentAdmin?.personId || adminCanEditAll() ? `<button class="btn" id="newPersonBtn">Thêm người</button>` : ""}
+                ${state.currentAdmin?.personId || adminCanEditAll() ? `<button class="btn" id="newPersonBtn">${isEmptyFamily ? "Thêm thành viên đầu tiên" : "Thêm thành viên"}</button>` : ""}
                 ${adminCanEditAll() ? `
                   <button class="ghost-btn" id="exportBtn">Xuất JSON</button>
                   <label class="ghost-btn">Nhập JSON<input id="importJson" type="file" accept=".json,application/json" hidden></label>
@@ -2980,8 +3006,15 @@ function renderAdminPanel() {
             ${renderChangeRequests()}
           </aside>
           <section class="admin-panel">
+            ${isEmptyFamily ? `
+              <div class="admin-onboarding">
+                <span class="eyebrow">Bắt đầu gia phả</span>
+                <h2>Thêm người thuộc thế hệ cao nhất trước</h2>
+                <p>Nhập họ tên và thông tin cơ bản, sau đó thêm vợ/chồng và con cháu. Mỗi gia phả được lưu riêng và chỉ tài khoản được mời mới có thể truy cập.</p>
+              </div>
+            ` : ""}
             <form class="form-wrap" id="personForm">
-              <h2>${editing.id ? "Sửa thông tin" : "Thêm người mới"}</h2>
+              <h2>${editing.id ? "Sửa thông tin" : isEmptyFamily ? "Thêm thành viên đầu tiên" : "Thêm thành viên mới"}</h2>
               <p class="notice">${adminCanEditAll() ? "Chọn bố, mẹ và vợ/chồng bằng danh sách bên dưới. Quan hệ vợ/chồng sẽ tự đồng bộ hai chiều." : "Bạn chỉ được cập nhật hồ sơ của mình, vợ/chồng và các con. Thay đổi chỉ công khai sau khi Admin duyệt."}</p>
               ${personForm(editing)}
               <div class="form-actions">
@@ -3766,8 +3799,11 @@ async function start() {
       return;
     }
     if (!state.familySlug && state.families.length === 1) {
-      state.familySlug = state.families[0].slug;
-      history.replaceState({}, "", familyUrl(state.isAdmin ? "/admin" : "/", state.familySlug));
+      const family = state.families[0];
+      const path = state.isAdmin ? "/admin" : preferredFamilyPath(family);
+      state.familySlug = family.slug;
+      state.isAdmin = path === "/admin";
+      history.replaceState({}, "", familyUrl(path, state.familySlug));
       await loadViewerSession();
     }
     if (!state.familySlug || !selectedFamily()) {
