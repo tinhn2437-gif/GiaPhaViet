@@ -3029,6 +3029,16 @@ function storageSummary() {
   }
   const percent = Math.max(0, Math.min(100, Number(stats.usedPercent || 0)));
   const parts = stats.parts || {};
+  const planRequest = stats.planRequest || null;
+  const currentLimit = Number(stats.personLimit || state.familyMeta?.personLimit || 10);
+  const suggestedLimit = planRequest?.status === "pending" ? planRequest.requestedPersonLimit : Math.max(currentLimit + 10, 20);
+  const requestStatus = planRequest?.status === "pending"
+    ? `Đang chờ duyệt mở lên ${planRequest.requestedPersonLimit} người.`
+    : planRequest?.status === "approved"
+      ? `Yêu cầu gần nhất đã được duyệt: ${planRequest.requestedPersonLimit} người.`
+      : planRequest?.status === "rejected"
+        ? `Yêu cầu gần nhất đã bị từ chối${planRequest.reviewNote ? `: ${esc(planRequest.reviewNote)}` : "."}`
+        : "";
   return `
     <div class="storage-box">
       <div class="storage-head">
@@ -3042,7 +3052,15 @@ function storageSummary() {
         <span>Ảnh: ${formatBytes(parts.photoBytes)} · ${parts.photoCount || 0} ảnh</span>
         <span>Dữ liệu: ${formatBytes(parts.familyBytes)} · ${parts.peopleCount || 0} người</span>
       </div>
-      <p class="storage-note">Ảnh được lưu trong các kho Cloudflare D1 miễn phí. Gói hiện tại cho phép ${stats.personLimit || state.familyMeta?.personLimit || 10} người; ${esc(stats.supportContact || state.config.supportContact || "liên hệ quản trị để mở rộng")}.</p>
+      <p class="storage-note">Ảnh được lưu trong các kho Cloudflare D1 miễn phí. Gói hiện tại cho phép ${currentLimit} người; ${esc(stats.supportContact || state.config.supportContact || "liên hệ quản trị để mở rộng")}.</p>
+      ${adminCanManageAccounts() ? `
+        <form class="plan-request-form" id="planRequestForm">
+          <strong>Yêu cầu mở rộng số người</strong>
+          ${requestStatus ? `<span class="plan-request-status ${planRequest.status}">${requestStatus}</span>` : ""}
+          <label><span>Muốn mở tối đa</span><input name="requestedPersonLimit" type="number" min="${currentLimit + 1}" max="100000" value="${suggestedLimit}" required></label>
+          <label><span>Ghi chú cho quản trị nền tảng</span><input name="note" maxlength="500" value="${esc(planRequest?.status === "pending" ? planRequest.note : "")}" placeholder="Ví dụ: Gia phả dự kiến nhập thêm 40 người"></label>
+          <button class="ghost-btn" type="submit">${planRequest?.status === "pending" ? "Cập nhật yêu cầu" : "Gửi yêu cầu"}</button>
+        </form>` : ""}
     </div>
   `;
 }
@@ -3164,6 +3182,7 @@ function bindAdmin() {
   });
   $("#personForm")?.addEventListener("submit", savePerson);
   $("#viewerAccountForm")?.addEventListener("submit", createViewerAccount);
+  $("#planRequestForm")?.addEventListener("submit", submitPlanRequest);
   $("#copyInviteLink")?.addEventListener("click", copyInviteLink);
   $$(".account-edit-form").forEach((form) => {
     form.addEventListener("submit", updateAccessAccount);
@@ -3185,6 +3204,25 @@ function bindAdmin() {
   updateRoleFields();
   updateEducationFields();
   updateDeathFields();
+}
+
+async function submitPlanRequest(event) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  try {
+    const result = await api("/api/admin/plan-request", {
+      method: "POST",
+      body: JSON.stringify({
+        requestedPersonLimit: form.get("requestedPersonLimit"),
+        note: form.get("note"),
+      }),
+    });
+    await loadStorageStats();
+    renderAdminPanel();
+    toast(`Đã gửi yêu cầu mở lên ${result.requestedPersonLimit} người.`);
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 function updateDeathFields() {
@@ -3688,11 +3726,13 @@ async function renderPlatform() {
   state.platformFamilies = result.families || [];
   const totalPhotoBytes = state.platformFamilies.reduce((sum, item) => sum + item.photoBytes, 0);
   const globalStorageLimitBytes = Number(result.globalStorageLimitBytes || 0);
+  const pendingRequestCount = Number(result.pendingRequestCount || 0);
   app.innerHTML = `
     <div class="app-shell platform-shell">
       <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị hệ thống Gia Phả Việt</h1><p>${state.platformFamilies.length} gia phả trên hệ thống</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
       <main class="platform-dashboard">
-        <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${formatBytes(totalPhotoBytes)}</strong><span>Ảnh trong D1</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>D1 ảnh còn lại</span></div></div>
+        <div class="platform-owner-note"><strong>Bạn là Quản trị nền tảng</strong><span>Các tài khoản bên dưới chỉ quản trị trong gia phả của họ, không có quyền quản trị toàn hệ thống.</span></div>
+        <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.memberCount, 0)}</strong><span>Tài khoản đã cấp</span></div><div class="${pendingRequestCount ? "needs-attention" : ""}"><strong>${pendingRequestCount}</strong><span>Yêu cầu mở rộng</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>D1 ảnh còn lại</span></div></div>
         <label class="searchbar platform-search"><span class="search-icon">${icon("search")}</span><input id="platformSearch" placeholder="Tìm tên gia phả, chủ sở hữu hoặc số điện thoại"></label>
         <section class="platform-family-list" id="platformFamilyList">${renderPlatformFamilyRows(state.platformFamilies)}</section>
         <div id="toastRoot"></div>
@@ -3701,15 +3741,35 @@ async function renderPlatform() {
   bindPlatform();
 }
 
+function platformAccountRole(role) {
+  return roleLabel(role === "owner" ? "admin" : role, role === "owner");
+}
+
+function platformFamilySearchText(family) {
+  return normalizeText([
+    family.name,
+    family.ownerName,
+    family.ownerPhone,
+    ...(family.accounts || []).flatMap((account) => [account.displayName, account.phone, platformAccountRole(account.role)]),
+  ].join(" "));
+}
+
 function renderPlatformFamilyRows(families) {
   return families.map((family) => `
-    <form class="platform-family-row" data-family-id="${esc(family.id)}" data-family-name="${esc(family.name)}" data-search="${esc(normalizeText(`${family.name} ${family.ownerName} ${family.ownerPhone}`))}">
+    <form class="platform-family-row ${family.pendingRequest ? "has-plan-request" : ""}" data-family-id="${esc(family.id)}" data-family-name="${esc(family.name)}" data-search="${esc(platformFamilySearchText(family))}">
       <div class="platform-family-main"><strong>${esc(family.name)}</strong><span>Chủ gia phả: ${esc(family.ownerName)} · ${esc(family.ownerPhone)}</span><span>${family.peopleCount} người · ${family.memberCount} tài khoản · ${formatBytes(family.photoBytes)} ảnh</span></div>
       <label><span>Gói sử dụng</span><select name="plan"><option value="free" ${family.plan === "free" ? "selected" : ""}>Miễn phí</option><option value="extended" ${family.plan === "extended" ? "selected" : ""}>Mở rộng</option></select></label>
       <label><span>Giới hạn người</span><input name="personLimit" type="number" min="1" max="100000" value="${family.personLimit}"></label>
       <label><span>Dung lượng ảnh MB</span><input name="storageLimitMb" type="number" min="0" max="475" value="${Math.round(family.storageLimitBytes / 1024 / 1024)}"></label>
       <label><span>Trạng thái</span><select name="status"><option value="active" ${family.status === "active" ? "selected" : ""}>Hoạt động</option><option value="suspended" ${family.status === "suspended" ? "selected" : ""}>Tạm khóa</option></select></label>
       <div class="platform-family-actions"><button class="btn" type="submit">Lưu thay đổi</button><button class="danger-btn delete-platform-family" type="button">Xóa gia phả</button></div>
+      ${family.pendingRequest ? `<section class="platform-plan-request"><div><strong>Yêu cầu mở lên ${family.pendingRequest.requestedPersonLimit} người</strong><span>${esc(family.pendingRequest.requesterName)} · ${esc(family.pendingRequest.requesterPhone)}${family.pendingRequest.note ? ` · ${esc(family.pendingRequest.note)}` : ""}</span></div><div><button class="btn approve-platform-request" data-request-id="${esc(family.pendingRequest.id)}" type="button">Duyệt ${family.pendingRequest.requestedPersonLimit} người</button><button class="ghost-btn reject-platform-request" data-request-id="${esc(family.pendingRequest.id)}" type="button">Từ chối</button></div></section>` : ""}
+      <details class="platform-account-details">
+        <summary>Danh sách ${family.accounts?.length || 0} tài khoản</summary>
+        <div class="platform-account-list">
+          ${(family.accounts || []).map((account) => `<div class="platform-account-row ${account.membershipStatus !== "active" || account.accountStatus !== "active" ? "inactive" : ""}"><span><strong>${esc(account.displayName)}</strong><small>${esc(account.phone)}</small></span><b class="platform-role ${account.role}">${esc(platformAccountRole(account.role))}</b><em>${account.membershipStatus === "active" && account.accountStatus === "active" ? "Đang hoạt động" : "Đã thu hồi/khóa"}</em></div>`).join("") || `<p>Chưa có tài khoản.</p>`}
+        </div>
+      </details>
     </form>
   `).join("") || `<div class="empty-state">Chưa có gia phả nào.</div>`;
 }
@@ -3721,10 +3781,28 @@ function bindPlatform() {
   });
   $$(".platform-family-row").forEach((form) => form.addEventListener("submit", updatePlatformFamily));
   $$(".delete-platform-family").forEach((button) => button.addEventListener("click", () => deletePlatformFamily(button.closest(".platform-family-row"))));
+  $$(".approve-platform-request").forEach((button) => button.addEventListener("click", () => reviewPlatformPlanRequest(button.dataset.requestId, "approve")));
+  $$(".reject-platform-request").forEach((button) => button.addEventListener("click", () => reviewPlatformPlanRequest(button.dataset.requestId, "reject")));
   $("#platformSearch")?.addEventListener("input", (event) => {
     const query = normalizeText(event.target.value);
     $$(".platform-family-row").forEach((row) => { row.hidden = query && !row.dataset.search.includes(query); });
   });
+}
+
+async function reviewPlatformPlanRequest(id, decision) {
+  if (!id) return;
+  const reviewNote = decision === "reject" ? prompt("Lý do từ chối yêu cầu mở rộng:", "") : "";
+  if (decision === "reject" && reviewNote === null) return;
+  try {
+    const result = await api(`/api/platform/plan-requests/${encodeURIComponent(id)}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ reviewNote }),
+    });
+    await renderPlatform();
+    toast(decision === "approve" ? `Đã mở giới hạn lên ${result.personLimit} người.` : "Đã từ chối yêu cầu mở rộng.");
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 async function platformLogin(event) {

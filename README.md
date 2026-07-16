@@ -9,6 +9,7 @@ Kho mã nguồn chỉ chứa chương trình và tài liệu vận hành. Tài k
 - Mỗi tài khoản đăng ký thông thường là chủ của 1 gia phả độc lập. Toàn nền tảng có thể phục vụ nhiều gia phả của nhiều chủ khác nhau.
 - Gói miễn phí có tối đa 10 người và 20 MB ảnh cho mỗi gia phả.
 - Người thứ 11 chỉ được thêm sau khi quản trị nền tảng mở gói thủ công.
+- Chủ gia phả có thể gửi yêu cầu ghi rõ muốn mở lên bao nhiêu người; quản trị nền tảng duyệt hoặc từ chối trên `/platform`.
 - Vai trò trong từng gia phả gồm chủ gia phả, Admin gia phả, trưởng họ, thành viên và người xem. Quản trị hệ thống là tài khoản riêng của chủ nền tảng.
 - Thành viên chỉ đề nghị sửa bản thân, vợ/chồng và nhánh con cháu; quản trị duyệt trước khi công khai.
 - Có sơ đồ gia phả, danh sách, bảng vàng, tra cứu xưng hô, nhập/xuất dữ liệu và quản lý lời mời.
@@ -89,6 +90,8 @@ Sau khi triển khai, kiểm tra tối thiểu các trường hợp: đăng ký,
 Trang `/platform` là cổng quản trị độc lập, chỉ dành cho quản trị nền tảng. Trang `/admin` thuộc về chủ hoặc người được cấp quyền trong từng gia phả. Tại `/platform` có thể:
 
 - tìm gia phả theo tên, chủ sở hữu hoặc số điện thoại;
+- xem danh sách tài khoản, số điện thoại, trạng thái và vai trò của từng người trong mỗi gia phả;
+- xem gia phả nào đang xin mở rộng và số người được đề nghị, sau đó duyệt hoặc từ chối;
 - chuyển gói từ `free` sang `extended`;
 - tăng giới hạn số người và dung lượng ảnh;
 - khóa hoặc mở lại một gia phả;

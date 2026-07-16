@@ -158,7 +158,7 @@
 
 .platform-summary {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border: 1px solid #d6b06b;
   background: #fffaf0;
 }
@@ -167,6 +167,10 @@
 .platform-summary > div:last-child { border-right: 0; }
 .platform-summary strong { color: #8d2f1d; font-size: 25px; }
 .platform-summary span { color: #715c44; font-size: 13px; font-weight: 700; }
+.platform-summary .needs-attention { background: #fff0cf; }
+.platform-summary .needs-attention strong { color: #b73520; }
+.platform-owner-note { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 14px; padding: 12px 14px; border-left: 4px solid #8f311d; background: #fff7df; color: #6d4d32; }
+.platform-owner-note strong { color: #772a19; }
 .platform-search { margin: 20px 0 12px; }
 .platform-family-list { display: grid; gap: 10px; }
 
@@ -179,6 +183,7 @@
   border: 1px solid #dcc08a;
   background: #fffdf4;
 }
+.platform-family-row.has-plan-request { border-color: #bc5a2a; box-shadow: 0 0 0 2px rgba(188, 90, 42, 0.1); }
 
 .platform-family-main { align-self: center; display: grid; gap: 4px; }
 .platform-family-main strong { font-size: 16px; }
@@ -188,6 +193,30 @@
 .platform-family-row select { width: 100%; min-width: 0; }
 .platform-family-actions { display: flex; align-items: center; gap: 7px; }
 .platform-family-actions > button { white-space: nowrap; }
+.platform-plan-request,
+.platform-account-details { grid-column: 1 / -1; }
+.platform-plan-request { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-left: 4px solid #b74024; background: #fff0d2; }
+.platform-plan-request > div { display: flex; align-items: center; gap: 8px; }
+.platform-plan-request > div:first-child { display: grid; gap: 3px; }
+.platform-plan-request span { color: #725338; font-size: 12px; }
+.platform-account-details { border-top: 1px solid #ead3a5; }
+.platform-account-details summary { padding: 10px 0 2px; color: #6b321f; font-weight: 800; cursor: pointer; }
+.platform-account-list { display: grid; gap: 6px; padding-top: 9px; }
+.platform-account-row { display: grid; grid-template-columns: minmax(190px, 1fr) 140px 110px; align-items: center; gap: 8px; padding: 8px 10px; background: #fff8e7; border: 1px solid #ead6aa; }
+.platform-account-row > span { display: grid; gap: 2px; }
+.platform-account-row small { color: #755e44; }
+.platform-account-row em { color: #367058; font-size: 11px; font-style: normal; font-weight: 700; }
+.platform-account-row.inactive { opacity: 0.62; }
+.platform-account-row.inactive em { color: #9b392a; }
+.platform-role { justify-self: start; padding: 4px 7px; background: #f3e4bd; color: #5f371e; font-size: 11px; }
+.platform-role.owner { background: #8f311d; color: #fff; }
+.platform-role.admin { background: #e4eadc; color: #285c48; }
+.plan-request-form { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #ddc38d; }
+.plan-request-form label { display: grid; gap: 4px; color: #70583d; font-size: 11px; font-weight: 700; }
+.plan-request-form input { width: 100%; min-width: 0; }
+.plan-request-status { padding: 7px 8px; background: #fff0c7; color: #7a4a20; font-size: 11px; line-height: 1.4; }
+.plan-request-status.approved { background: #e7f3e7; color: #286044; }
+.plan-request-status.rejected { background: #fff0ed; color: #8f3024; }
 
 @media (max-width: 900px) {
   .platform-family-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -213,10 +242,15 @@
   .platform-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .platform-summary > div { padding: 13px; border-right: 1px solid #dfc28b; border-bottom: 1px solid #dfc28b; }
   .platform-summary > div:nth-child(2n) { border-right: 0; }
+  .platform-summary > div:last-child { grid-column: 1 / -1; }
   .platform-summary strong { font-size: 21px; }
   .platform-family-row { grid-template-columns: 1fr; }
   .platform-family-main { grid-column: auto; }
   .platform-family-actions { grid-column: auto; display: grid; grid-template-columns: 1fr 1fr; }
+  .platform-owner-note,
+  .platform-plan-request { align-items: stretch; flex-direction: column; }
+  .platform-plan-request > div { display: grid; grid-template-columns: 1fr 1fr; }
+  .platform-account-row { grid-template-columns: 1fr; }
 }
 
 .personal-call-chip {

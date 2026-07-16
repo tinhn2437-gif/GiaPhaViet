@@ -103,6 +103,20 @@ CREATE TABLE IF NOT EXISTS platform_audit_log (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS family_plan_requests (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  requested_person_limit INTEGER NOT NULL CHECK (requested_person_limit >= 11),
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at TEXT NOT NULL,
+  reviewed_at TEXT,
+  review_note TEXT,
+  FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+  FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS memberships_account_idx ON family_memberships(account_id, status);
 CREATE INDEX IF NOT EXISTS memberships_family_idx ON family_memberships(family_id, status);
 CREATE INDEX IF NOT EXISTS people_family_idx ON family_people(family_id, updated_at);
@@ -111,3 +125,5 @@ CREATE INDEX IF NOT EXISTS photos_shard_idx ON photos(storage_shard, created_at)
 CREATE INDEX IF NOT EXISTS requests_family_status_idx ON family_change_requests(family_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS requests_account_idx ON family_change_requests(account_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS invites_family_idx ON family_invites(family_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS plan_requests_family_idx ON family_plan_requests(family_id, status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS plan_requests_one_pending_idx ON family_plan_requests(family_id) WHERE status = 'pending';

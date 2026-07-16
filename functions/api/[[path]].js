@@ -820,6 +820,10 @@ async function handleStorage(request, env) {
   ).bind(membership.family_id).first();
   const photoBytes = Number(photos?.bytes || 0);
   const quota = Number(membership.storage_limit_bytes || 0);
+  const planRequest = await env.DB.prepare(
+    `SELECT id, requested_person_limit, note, status, created_at, reviewed_at, review_note
+     FROM family_plan_requests WHERE family_id = ? ORDER BY created_at DESC LIMIT 1`,
+  ).bind(membership.family_id).first();
   return json({
     provider: "Cloudflare D1 Free (8 kho ảnh)",
     estimated: false,
@@ -830,6 +834,15 @@ async function handleStorage(request, env) {
     plan: membership.plan,
     personLimit: Number(membership.person_limit),
     supportContact: clean(env.SUPPORT_CONTACT),
+    planRequest: planRequest ? {
+      id: planRequest.id,
+      requestedPersonLimit: Number(planRequest.requested_person_limit),
+      note: planRequest.note,
+      status: planRequest.status,
+      createdAt: planRequest.created_at,
+      reviewedAt: planRequest.reviewed_at,
+      reviewNote: planRequest.review_note,
+    } : null,
     parts: {
       familyBytes: Number(people?.bytes || 0),
       photoBytes,
@@ -837,6 +850,36 @@ async function handleStorage(request, env) {
       photoCount: Number(photos?.count || 0),
     },
   });
+}
+
+async function handlePlanRequestCreate(request, env) {
+  const membership = await membershipFromRequest(request, env);
+  if (!canManageMembers(membership)) return json({ error: "Chỉ chủ hoặc Admin gia phả được gửi yêu cầu mở rộng." }, membership ? 403 : 401);
+  const payload = await bodyJson(request);
+  const requestedPersonLimit = Math.floor(Number(payload.requestedPersonLimit || 0));
+  const currentLimit = Number(membership.person_limit || FREE_PERSON_LIMIT);
+  if (!Number.isFinite(requestedPersonLimit) || requestedPersonLimit <= currentLimit || requestedPersonLimit > 100000) {
+    return json({ error: `Số người đề nghị phải lớn hơn ${currentLimit} và không vượt quá 100.000.` }, 400);
+  }
+  const note = clean(payload.note).slice(0, 500);
+  const pending = await env.DB.prepare(
+    "SELECT id FROM family_plan_requests WHERE family_id = ? AND status = 'pending' LIMIT 1",
+  ).bind(membership.family_id).first();
+  const now = nowIso();
+  if (pending?.id) {
+    await env.DB.prepare(
+      `UPDATE family_plan_requests SET account_id = ?, requested_person_limit = ?, note = ?, created_at = ?,
+       reviewed_at = NULL, review_note = NULL WHERE id = ? AND family_id = ?`,
+    ).bind(membership.account.id, requestedPersonLimit, note, now, pending.id, membership.family_id).run();
+    return json({ ok: true, id: pending.id, requestedPersonLimit, updated: true });
+  }
+  const id = randomId("plan_request");
+  await env.DB.prepare(
+    `INSERT INTO family_plan_requests
+      (id, family_id, account_id, requested_person_limit, note, status, created_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+  ).bind(id, membership.family_id, membership.account.id, requestedPersonLimit, note, now).run();
+  return json({ ok: true, id, requestedPersonLimit, updated: false }, 201);
 }
 
 async function handleDiagnostics(request, env) {
@@ -876,7 +919,42 @@ async function handlePlatformFamilies(request, env) {
      FROM families f JOIN accounts a ON a.id = f.owner_account_id
      ORDER BY f.created_at DESC LIMIT 1000`,
   ).all();
-  return json({ globalStorageLimitBytes: Math.max(0, Number(env.GLOBAL_STORAGE_LIMIT_BYTES || DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES)), families: (result.results || []).map((row) => ({
+  const members = await env.DB.prepare(
+    `SELECT m.family_id, a.id AS account_id, a.phone_display, a.display_name, a.status AS account_status,
+      m.role, m.status AS membership_status, COALESCE(m.person_id, '') AS person_id, m.created_at
+     FROM family_memberships m JOIN accounts a ON a.id = m.account_id
+     ORDER BY m.family_id, CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, m.created_at`,
+  ).all();
+  const requests = await env.DB.prepare(
+    `SELECT r.id, r.family_id, r.requested_person_limit, r.note, r.created_at,
+      a.display_name AS requester_name, a.phone_display AS requester_phone
+     FROM family_plan_requests r JOIN accounts a ON a.id = r.account_id
+     WHERE r.status = 'pending' ORDER BY r.created_at`,
+  ).all();
+  const accountsByFamily = new Map();
+  for (const row of members.results || []) {
+    const list = accountsByFamily.get(row.family_id) || [];
+    list.push({
+      id: row.account_id,
+      displayName: row.display_name,
+      phone: row.phone_display,
+      role: row.role,
+      personId: clean(row.person_id),
+      accountStatus: row.account_status,
+      membershipStatus: row.membership_status,
+      createdAt: row.created_at,
+    });
+    accountsByFamily.set(row.family_id, list);
+  }
+  const requestByFamily = new Map((requests.results || []).map((row) => [row.family_id, {
+    id: row.id,
+    requestedPersonLimit: Number(row.requested_person_limit),
+    note: row.note,
+    requesterName: row.requester_name,
+    requesterPhone: row.requester_phone,
+    createdAt: row.created_at,
+  }]));
+  const families = (result.results || []).map((row) => ({
     id: row.id,
     slug: row.slug,
     name: row.name,
@@ -890,7 +968,51 @@ async function handlePlatformFamilies(request, env) {
     photoBytes: Number(row.photo_bytes),
     memberCount: Number(row.member_count),
     createdAt: row.created_at,
-  })) });
+    accounts: accountsByFamily.get(row.id) || [],
+    pendingRequest: requestByFamily.get(row.id) || null,
+  }));
+  return json({
+    globalStorageLimitBytes: Math.max(0, Number(env.GLOBAL_STORAGE_LIMIT_BYTES || DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES)),
+    pendingRequestCount: requestByFamily.size,
+    families,
+  });
+}
+
+async function handlePlatformPlanRequestReview(request, env, id, decision) {
+  if (!await platformFromSession(request, env)) return json({ error: "Bạn cần đăng nhập quản trị hệ thống." }, 401);
+  const payload = await bodyJson(request);
+  const reviewNote = clean(payload.reviewNote).slice(0, 500);
+  const planRequest = await env.DB.prepare(
+    `SELECT r.id, r.family_id, r.requested_person_limit, r.status, f.person_limit, f.name
+     FROM family_plan_requests r JOIN families f ON f.id = r.family_id
+     WHERE r.id = ?`,
+  ).bind(clean(id)).first();
+  if (!planRequest || planRequest.status !== "pending") return json({ error: "Yêu cầu không còn ở trạng thái chờ duyệt." }, 404);
+  const now = nowIso();
+  if (decision === "rejected") {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE family_plan_requests SET status = 'rejected', reviewed_at = ?, review_note = ? WHERE id = ? AND status = 'pending'",
+      ).bind(now, reviewNote, planRequest.id),
+      env.DB.prepare(
+        "INSERT INTO platform_audit_log (id, action, family_id, detail_json, created_at) VALUES (?, 'reject-plan-request', ?, ?, ?)",
+      ).bind(randomId("audit"), planRequest.family_id, JSON.stringify({ requestId: planRequest.id, reviewNote }), now),
+    ]);
+    return json({ ok: true, status: "rejected" });
+  }
+  const approvedLimit = Math.max(Number(planRequest.person_limit || 0), Number(planRequest.requested_person_limit));
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE families SET plan = 'extended', person_limit = ?, updated_at = ? WHERE id = ?",
+    ).bind(approvedLimit, now, planRequest.family_id),
+    env.DB.prepare(
+      "UPDATE family_plan_requests SET status = 'approved', reviewed_at = ?, review_note = ? WHERE id = ? AND status = 'pending'",
+    ).bind(now, reviewNote, planRequest.id),
+    env.DB.prepare(
+      "INSERT INTO platform_audit_log (id, action, family_id, detail_json, created_at) VALUES (?, 'approve-plan-request', ?, ?, ?)",
+    ).bind(randomId("audit"), planRequest.family_id, JSON.stringify({ requestId: planRequest.id, approvedLimit, reviewNote }), now),
+  ]);
+  return json({ ok: true, status: "approved", personLimit: approvedLimit });
 }
 
 async function handlePlatformFamilyUpdate(request, env, id) {
@@ -961,6 +1083,7 @@ async function handlePlatformFamilyDelete(request, env, id) {
   };
   const deletedAt = nowIso();
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM family_plan_requests WHERE family_id = ?").bind(family.id),
     env.DB.prepare("DELETE FROM family_change_requests WHERE family_id = ?").bind(family.id),
     env.DB.prepare("DELETE FROM family_invites WHERE family_id = ?").bind(family.id),
     env.DB.prepare("DELETE FROM family_people WHERE family_id = ?").bind(family.id),
@@ -1005,6 +1128,7 @@ export async function onRequest(context) {
     if (method === "DELETE" && parts[0] === "admin" && parts[1] === "users" && parts[2]) return await handleMemberDelete(request, env, decodeURIComponent(parts[2]));
     if (method === "DELETE" && parts[0] === "invites" && parts[1]) return await handleInviteRevoke(request, env, decodeURIComponent(parts[1]));
     if (method === "GET" && path === "admin/storage") return await handleStorage(request, env);
+    if (method === "POST" && path === "admin/plan-request") return await handlePlanRequestCreate(request, env);
     if (method === "GET" && path === "admin/diagnostics") return await handleDiagnostics(request, env);
 
     if (method === "GET" && path === "change-requests") return await handleChangeRequestsList(request, env);
@@ -1022,6 +1146,8 @@ export async function onRequest(context) {
     if (method === "POST" && path === "platform/login") return await handlePlatformLogin(request, env);
     if (method === "GET" && path === "platform/me") return await handlePlatformMe(request, env);
     if (method === "GET" && path === "platform/families") return await handlePlatformFamilies(request, env);
+    if (method === "POST" && parts[0] === "platform" && parts[1] === "plan-requests" && parts[2] && parts[3] === "approve") return await handlePlatformPlanRequestReview(request, env, decodeURIComponent(parts[2]), "approved");
+    if (method === "POST" && parts[0] === "platform" && parts[1] === "plan-requests" && parts[2] && parts[3] === "reject") return await handlePlatformPlanRequestReview(request, env, decodeURIComponent(parts[2]), "rejected");
     if (method === "PUT" && parts[0] === "platform" && parts[1] === "families" && parts[2]) return await handlePlatformFamilyUpdate(request, env, decodeURIComponent(parts[2]));
     if (method === "DELETE" && parts[0] === "platform" && parts[1] === "families" && parts[2]) return await handlePlatformFamilyDelete(request, env, decodeURIComponent(parts[2]));
 

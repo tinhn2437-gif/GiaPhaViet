@@ -130,4 +130,30 @@ const viewerCannotUpload = await api("photos", {
 });
 assert.equal(viewerCannotUpload.status, 403);
 
+const requestedExpansion = await api("admin/plan-request", {
+  method: "POST",
+  cookie: first.cookie,
+  family: familyA,
+  body: { requestedPersonLimit: 25, note: "Integration expansion request" },
+});
+assert.equal(requestedExpansion.status, 201, JSON.stringify(requestedExpansion.data));
+assert.equal(requestedExpansion.data.requestedPersonLimit, 25);
+
+const ownerAStorage = await api("admin/storage", { cookie: first.cookie, family: familyA });
+assert.equal(ownerAStorage.status, 200);
+assert.equal(ownerAStorage.data.planRequest.status, "pending");
+assert.equal(ownerAStorage.data.planRequest.requestedPersonLimit, 25);
+
+const viewerCannotRequestExpansion = await api("admin/plan-request", {
+  method: "POST",
+  cookie: second.cookie,
+  family: familyA,
+  body: { requestedPersonLimit: 50 },
+});
+assert.equal(viewerCannotRequestExpansion.status, 403);
+
+const ownerBStorage = await api("admin/storage", { cookie: second.cookie, family: familyB });
+assert.equal(ownerBStorage.status, 200);
+assert.equal(ownerBStorage.data.planRequest, null);
+
 console.log("Multi-tenant live integration passed.");

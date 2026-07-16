@@ -6,7 +6,7 @@ const schema = fs.readFileSync(new URL("../cloudflare-schema.sql", import.meta.u
 const app = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const build = fs.readFileSync(new URL("../export_static.py", import.meta.url), "utf8");
 
-for (const table of ["family_memberships", "family_people", "photos", "family_change_requests", "family_invites"]) {
+for (const table of ["family_memberships", "family_people", "photos", "family_change_requests", "family_invites", "family_plan_requests"]) {
   const block = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`));
   assert.ok(block, `Missing table ${table}`);
   assert.match(block[0], /family_id TEXT NOT NULL/);
@@ -26,11 +26,17 @@ assert.match(api, /const MAX_FAMILIES_PER_OWNER = 1/);
 assert.match(api, /platformFromSession\(request, env\)[\s\S]*handlePlatformFamilyDelete/);
 assert.match(api, /DELETE FROM families WHERE id = \?/);
 assert.match(api, /'delete-family'/);
+assert.match(api, /handlePlanRequestCreate/);
+assert.match(api, /requested_person_limit/);
+assert.match(api, /handlePlatformPlanRequestReview/);
+assert.match(api, /accountsByFamily/);
 assert.match(app, /"X-Family-Slug": state\.familySlug/);
 assert.doesNotMatch(app, /0382967057|Nguyễn Hữu|Kỳ Văn/);
 assert.doesNotMatch(app, /Các gia phả|Tạo thêm gia phả/);
 assert.match(app, /Quản trị hệ thống Gia Phả Việt/);
 assert.match(app, /deletePlatformFamily/);
+assert.match(app, /Danh sách.*tài khoản/);
+assert.match(app, /reviewPlatformPlanRequest/);
 assert.match(build, /OUT_DIR \/ "platform\.html"/);
 assert.match(build, /OUT_DIR \/ "admin\.html"/);
 
