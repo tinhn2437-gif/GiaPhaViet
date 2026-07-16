@@ -11,6 +11,7 @@ Kho mã nguồn chỉ chứa chương trình và tài liệu vận hành. Tài k
 - Người thứ 11 chỉ được thêm sau khi quản trị nền tảng mở gói thủ công.
 - Chủ gia phả có thể gửi yêu cầu ghi rõ muốn mở lên bao nhiêu người; quản trị nền tảng duyệt hoặc từ chối trên `/platform`.
 - Vai trò trong từng gia phả gồm chủ gia phả, Admin gia phả, trưởng họ, thành viên và người xem. Quản trị hệ thống là tài khoản riêng của chủ nền tảng.
+- Tài khoản quản trị nền tảng được đánh dấu riêng trong cơ sở dữ liệu, đăng nhập tại `/platform` và có thể tự đổi mật khẩu; Admin gia phả không thể truy cập khu này.
 - Thành viên chỉ đề nghị sửa bản thân, vợ/chồng và nhánh con cháu; quản trị duyệt trước khi công khai.
 - Có sơ đồ gia phả, danh sách, bảng vàng, tra cứu xưng hô, nhập/xuất dữ liệu và quản lý lời mời.
 - Toàn bộ website chạy trên Cloudflare Pages, không phụ thuộc máy cá nhân.

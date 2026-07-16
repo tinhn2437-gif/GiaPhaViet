@@ -25,6 +25,7 @@ import {
   publicError,
   publicMembershipUser,
   randomId,
+  readSession,
   sessionCookie,
   sha256,
   signSession,
@@ -892,20 +893,68 @@ async function handleDiagnostics(request, env) {
 async function handlePlatformLogin(request, env) {
   const payload = await bodyJson(request);
   const phone = normalizePhone(payload.phone || payload.username);
-  if (!validVietnamPhone(phone) || phone !== normalizePhone(env.PLATFORM_ADMIN_PHONE)
-    || clean(payload.password) !== clean(env.PLATFORM_ADMIN_PASSWORD) || !clean(env.PLATFORM_ADMIN_PASSWORD)) {
+  const password = clean(payload.password);
+  if (!validVietnamPhone(phone) || !password) return json({ error: "Sai tài khoản quản trị hệ thống." }, 401);
+  const account = await env.DB.prepare(
+    `SELECT id, phone_display, display_name, password_hash, salt, iterations, status
+     FROM platform_admin_accounts WHERE phone = ?`,
+  ).bind(phone).first();
+  let accountId = "";
+  let user = null;
+  if (account?.status === "active") {
+    const expected = await passwordHash(password, fromBase64Url(account.salt), account.iterations || PASSWORD_ITERATIONS);
+    if (expected === account.password_hash) {
+      accountId = account.id;
+      user = { id: account.id, displayName: account.display_name, phone: account.phone_display };
+    }
+  }
+  const emergencyLogin = phone === normalizePhone(env.PLATFORM_ADMIN_PHONE)
+    && password === clean(env.PLATFORM_ADMIN_PASSWORD) && !!clean(env.PLATFORM_ADMIN_PASSWORD);
+  if (!accountId && !emergencyLogin) {
     return json({ error: "Sai tài khoản quản trị hệ thống." }, 401);
   }
   const token = await signSession(env, {
     scope: "account",
     platform: true,
+    ...(accountId ? { accountId } : {}),
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12,
   });
-  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(token, 43200) });
+  return json({ ok: true, user }, 200, { "Set-Cookie": sessionCookie(token, 43200) });
 }
 
 async function handlePlatformMe(request, env) {
-  return json({ authenticated: await platformFromSession(request, env) });
+  if (!await platformFromSession(request, env)) return json({ authenticated: false, user: null });
+  const session = await readSession(request, env);
+  if (!session?.accountId) {
+    return json({ authenticated: true, user: { displayName: "Quản trị nền tảng", phone: normalizePhone(env.PLATFORM_ADMIN_PHONE), emergency: true } });
+  }
+  const account = await env.DB.prepare(
+    "SELECT id, phone_display, display_name FROM platform_admin_accounts WHERE id = ? AND status = 'active'",
+  ).bind(session.accountId).first();
+  return json({ authenticated: !!account, user: account ? { id: account.id, displayName: account.display_name, phone: account.phone_display } : null });
+}
+
+async function handlePlatformPasswordChange(request, env) {
+  if (!await platformFromSession(request, env)) return json({ error: "Bạn cần đăng nhập quản trị hệ thống." }, 401);
+  const session = await readSession(request, env);
+  if (!session?.accountId) return json({ error: "Hãy đăng nhập bằng tài khoản quản trị nền tảng để đổi mật khẩu." }, 403);
+  const payload = await bodyJson(request);
+  const currentPassword = clean(payload.currentPassword);
+  const newPassword = clean(payload.newPassword);
+  if (newPassword.length < 10 || newPassword.length > 128) return json({ error: "Mật khẩu mới cần từ 10 đến 128 ký tự." }, 400);
+  const account = await env.DB.prepare(
+    `SELECT id, password_hash, salt, iterations FROM platform_admin_accounts
+     WHERE id = ? AND status = 'active'`,
+  ).bind(session.accountId).first();
+  if (!account) return json({ error: "Không tìm thấy tài khoản quản trị nền tảng." }, 404);
+  const expected = await passwordHash(currentPassword, fromBase64Url(account.salt), account.iterations || PASSWORD_ITERATIONS);
+  if (expected !== account.password_hash) return json({ error: "Mật khẩu hiện tại không đúng." }, 400);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const nextHash = await passwordHash(newPassword, salt, PASSWORD_ITERATIONS);
+  await env.DB.prepare(
+    "UPDATE platform_admin_accounts SET password_hash = ?, salt = ?, iterations = ?, updated_at = ? WHERE id = ?",
+  ).bind(nextHash, base64Url(salt), PASSWORD_ITERATIONS, nowIso(), account.id).run();
+  return json({ ok: true });
 }
 
 async function handlePlatformFamilies(request, env) {
@@ -930,6 +979,10 @@ async function handlePlatformFamilies(request, env) {
       a.display_name AS requester_name, a.phone_display AS requester_phone
      FROM family_plan_requests r JOIN accounts a ON a.id = r.account_id
      WHERE r.status = 'pending' ORDER BY r.created_at`,
+  ).all();
+  const platformAdmins = await env.DB.prepare(
+    `SELECT id, phone_display, display_name, status
+     FROM platform_admin_accounts ORDER BY created_at`,
   ).all();
   const accountsByFamily = new Map();
   for (const row of members.results || []) {
@@ -974,6 +1027,12 @@ async function handlePlatformFamilies(request, env) {
   return json({
     globalStorageLimitBytes: Math.max(0, Number(env.GLOBAL_STORAGE_LIMIT_BYTES || DEFAULT_GLOBAL_STORAGE_LIMIT_BYTES)),
     pendingRequestCount: requestByFamily.size,
+    platformAdmins: (platformAdmins.results || []).map((account) => ({
+      id: account.id,
+      phone: account.phone_display,
+      displayName: account.display_name,
+      status: account.status,
+    })),
     families,
   });
 }
@@ -1145,6 +1204,7 @@ export async function onRequest(context) {
 
     if (method === "POST" && path === "platform/login") return await handlePlatformLogin(request, env);
     if (method === "GET" && path === "platform/me") return await handlePlatformMe(request, env);
+    if (method === "POST" && path === "platform/password") return await handlePlatformPasswordChange(request, env);
     if (method === "GET" && path === "platform/families") return await handlePlatformFamilies(request, env);
     if (method === "POST" && parts[0] === "platform" && parts[1] === "plan-requests" && parts[2] && parts[3] === "approve") return await handlePlatformPlanRequestReview(request, env, decodeURIComponent(parts[2]), "approved");
     if (method === "POST" && parts[0] === "platform" && parts[1] === "plan-requests" && parts[2] && parts[3] === "reject") return await handlePlatformPlanRequestReview(request, env, decodeURIComponent(parts[2]), "rejected");

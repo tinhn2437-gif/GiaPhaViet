@@ -171,6 +171,14 @@
 .platform-summary .needs-attention strong { color: #b73520; }
 .platform-owner-note { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 14px; padding: 12px 14px; border-left: 4px solid #8f311d; background: #fff7df; color: #6d4d32; }
 .platform-owner-note strong { color: #772a19; }
+.platform-login-note { margin: 0 0 14px; color: #72583d; font-size: 13px; line-height: 1.5; }
+.platform-admins-panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid #d5ad63; background: #fffaf0; }
+.platform-admins-panel > div { display: grid; gap: 4px; }
+.platform-admins-panel span { color: #70543a; font-size: 13px; }
+.platform-security-details { min-width: 190px; }
+.platform-security-details summary { color: #792c1b; font-weight: 800; cursor: pointer; }
+.platform-security-details form { display: grid; gap: 7px; min-width: 280px; margin-top: 10px; }
+.platform-security-details input { width: 100%; min-width: 0; }
 .platform-search { margin: 20px 0 12px; }
 .platform-family-list { display: grid; gap: 10px; }
 
@@ -211,6 +219,7 @@
 .platform-role { justify-self: start; padding: 4px 7px; background: #f3e4bd; color: #5f371e; font-size: 11px; }
 .platform-role.owner { background: #8f311d; color: #fff; }
 .platform-role.admin { background: #e4eadc; color: #285c48; }
+.platform-role.platform-admin { background: #782617; color: #fff4d1; }
 .plan-request-form { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #ddc38d; }
 .plan-request-form label { display: grid; gap: 4px; color: #70583d; font-size: 11px; font-weight: 700; }
 .plan-request-form input { width: 100%; min-width: 0; }
@@ -248,7 +257,10 @@
   .platform-family-main { grid-column: auto; }
   .platform-family-actions { grid-column: auto; display: grid; grid-template-columns: 1fr 1fr; }
   .platform-owner-note,
+  .platform-admins-panel,
   .platform-plan-request { align-items: stretch; flex-direction: column; }
+  .platform-security-details,
+  .platform-security-details form { min-width: 0; }
   .platform-plan-request > div { display: grid; grid-template-columns: 1fr 1fr; }
   .platform-account-row { grid-template-columns: 1fr; }
 }

@@ -177,7 +177,12 @@ export async function accountFromSession(request, env) {
 
 export async function platformFromSession(request, env) {
   const session = await readSession(request, env);
-  return !!session?.platform;
+  if (!session?.platform) return false;
+  if (!session.accountId) return true;
+  const account = await env.DB.prepare(
+    "SELECT id FROM platform_admin_accounts WHERE id = ? AND status = 'active'",
+  ).bind(session.accountId).first();
+  return !!account;
 }
 
 export function familySlugFromRequest(request) {

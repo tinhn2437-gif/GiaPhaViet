@@ -3717,7 +3717,7 @@ async function renderPlatform() {
     app.innerHTML = `
       <div class="app-shell platform-shell">
         <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị hệ thống Gia Phả Việt</h1><p>Dành riêng cho quản trị nền tảng</p></div></a></header>
-        <main class="login-screen"><form class="login-panel" id="platformLoginForm"><h2>Đăng nhập quản trị hệ thống</h2><div class="field"><label>Số điện thoại</label><input name="phone" inputmode="tel" autocomplete="username" required></div><div class="field"><label>Mật khẩu</label><input name="password" type="password" autocomplete="current-password" required></div><div class="form-actions"><button class="btn" type="submit">Đăng nhập</button></div></form><div id="toastRoot"></div></main>
+        <main class="login-screen"><form class="login-panel" id="platformLoginForm"><h2>Đăng nhập quản trị hệ thống</h2><p class="platform-login-note">Chỉ tài khoản được cấp vai trò Quản trị nền tảng mới đăng nhập được tại đây. Admin gia phả không có quyền mở giới hạn cho gia phả khác.</p><div class="field"><label>Số điện thoại</label><input name="phone" inputmode="tel" autocomplete="username" required></div><div class="field"><label>Mật khẩu</label><input name="password" type="password" autocomplete="current-password" required></div><div class="form-actions"><button class="btn" type="submit">Đăng nhập</button></div></form><div id="toastRoot"></div></main>
       </div>`;
     $("#platformLoginForm").addEventListener("submit", platformLogin);
     return;
@@ -3727,11 +3727,13 @@ async function renderPlatform() {
   const totalPhotoBytes = state.platformFamilies.reduce((sum, item) => sum + item.photoBytes, 0);
   const globalStorageLimitBytes = Number(result.globalStorageLimitBytes || 0);
   const pendingRequestCount = Number(result.pendingRequestCount || 0);
+  const platformAdmins = result.platformAdmins || [];
   app.innerHTML = `
     <div class="app-shell platform-shell">
-      <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị hệ thống Gia Phả Việt</h1><p>${state.platformFamilies.length} gia phả trên hệ thống</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
+      <header class="topbar"><a class="brand" href="/"><div class="brand-mark">GP</div><div><h1>Quản trị hệ thống Gia Phả Việt</h1><p>${esc(me.user?.displayName || "Quản trị nền tảng")} · ${esc(me.user?.phone || "")}</p></div></a><button class="ghost-btn" id="platformLogoutBtn" type="button">Đăng xuất</button></header>
       <main class="platform-dashboard">
         <div class="platform-owner-note"><strong>Bạn là Quản trị nền tảng</strong><span>Các tài khoản bên dưới chỉ quản trị trong gia phả của họ, không có quyền quản trị toàn hệ thống.</span></div>
+        <section class="platform-admins-panel"><div><strong>Tài khoản quản trị nền tảng</strong><span>${platformAdmins.length ? platformAdmins.map((account) => `${esc(account.displayName)} · ${esc(account.phone)}`).join("; ") : "Đang sử dụng tài khoản dự phòng Cloudflare"}</span></div>${me.user?.emergency ? "" : `<details class="platform-security-details"><summary>Đổi mật khẩu</summary><form id="platformPasswordForm"><input name="currentPassword" type="password" autocomplete="current-password" placeholder="Mật khẩu hiện tại" required><input name="newPassword" type="password" autocomplete="new-password" minlength="10" placeholder="Mật khẩu mới, ít nhất 10 ký tự" required><input name="confirmPassword" type="password" autocomplete="new-password" minlength="10" placeholder="Nhập lại mật khẩu mới" required><button class="btn" type="submit">Cập nhật mật khẩu</button></form></details>`}</section>
         <div class="platform-summary"><div><strong>${state.platformFamilies.length}</strong><span>Gia phả</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.peopleCount, 0)}</strong><span>Người được lưu</span></div><div><strong>${state.platformFamilies.reduce((sum, item) => sum + item.memberCount, 0)}</strong><span>Tài khoản đã cấp</span></div><div class="${pendingRequestCount ? "needs-attention" : ""}"><strong>${pendingRequestCount}</strong><span>Yêu cầu mở rộng</span></div><div><strong>${formatBytes(Math.max(0, globalStorageLimitBytes - totalPhotoBytes))}</strong><span>D1 ảnh còn lại</span></div></div>
         <label class="searchbar platform-search"><span class="search-icon">${icon("search")}</span><input id="platformSearch" placeholder="Tìm tên gia phả, chủ sở hữu hoặc số điện thoại"></label>
         <section class="platform-family-list" id="platformFamilyList">${renderPlatformFamilyRows(state.platformFamilies)}</section>
@@ -3741,8 +3743,9 @@ async function renderPlatform() {
   bindPlatform();
 }
 
-function platformAccountRole(role) {
-  return roleLabel(role === "owner" ? "admin" : role, role === "owner");
+function platformAccountRole(account) {
+  if (account?.isPlatformAdmin) return "Quản trị nền tảng";
+  return roleLabel(account?.role === "owner" ? "admin" : account?.role, account?.role === "owner");
 }
 
 function platformFamilySearchText(family) {
@@ -3750,7 +3753,7 @@ function platformFamilySearchText(family) {
     family.name,
     family.ownerName,
     family.ownerPhone,
-    ...(family.accounts || []).flatMap((account) => [account.displayName, account.phone, platformAccountRole(account.role)]),
+    ...(family.accounts || []).flatMap((account) => [account.displayName, account.phone, platformAccountRole(account)]),
   ].join(" "));
 }
 
@@ -3767,7 +3770,7 @@ function renderPlatformFamilyRows(families) {
       <details class="platform-account-details">
         <summary>Danh sách ${family.accounts?.length || 0} tài khoản</summary>
         <div class="platform-account-list">
-          ${(family.accounts || []).map((account) => `<div class="platform-account-row ${account.membershipStatus !== "active" || account.accountStatus !== "active" ? "inactive" : ""}"><span><strong>${esc(account.displayName)}</strong><small>${esc(account.phone)}</small></span><b class="platform-role ${account.role}">${esc(platformAccountRole(account.role))}</b><em>${account.membershipStatus === "active" && account.accountStatus === "active" ? "Đang hoạt động" : "Đã thu hồi/khóa"}</em></div>`).join("") || `<p>Chưa có tài khoản.</p>`}
+          ${(family.accounts || []).map((account) => `<div class="platform-account-row ${account.membershipStatus !== "active" || account.accountStatus !== "active" ? "inactive" : ""}"><span><strong>${esc(account.displayName)}</strong><small>${esc(account.phone)}</small></span><b class="platform-role ${account.isPlatformAdmin ? "platform-admin" : account.role}">${esc(platformAccountRole(account))}</b><em>${account.membershipStatus === "active" && account.accountStatus === "active" ? "Đang hoạt động" : "Đã thu hồi/khóa"}</em></div>`).join("") || `<p>Chưa có tài khoản.</p>`}
         </div>
       </details>
     </form>
@@ -3779,6 +3782,7 @@ function bindPlatform() {
     await api("/api/view-logout", { method: "POST", body: "{}" });
     location.reload();
   });
+  $("#platformPasswordForm")?.addEventListener("submit", changePlatformPassword);
   $$(".platform-family-row").forEach((form) => form.addEventListener("submit", updatePlatformFamily));
   $$(".delete-platform-family").forEach((button) => button.addEventListener("click", () => deletePlatformFamily(button.closest(".platform-family-row"))));
   $$(".approve-platform-request").forEach((button) => button.addEventListener("click", () => reviewPlatformPlanRequest(button.dataset.requestId, "approve")));
@@ -3787,6 +3791,26 @@ function bindPlatform() {
     const query = normalizeText(event.target.value);
     $$(".platform-family-row").forEach((row) => { row.hidden = query && !row.dataset.search.includes(query); });
   });
+}
+
+async function changePlatformPassword(event) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const newPassword = String(form.get("newPassword") || "");
+  if (newPassword !== String(form.get("confirmPassword") || "")) {
+    toast("Mật khẩu nhập lại chưa khớp.");
+    return;
+  }
+  try {
+    await api("/api/platform/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: form.get("currentPassword"), newPassword }),
+    });
+    event.currentTarget.reset();
+    toast("Đã đổi mật khẩu quản trị nền tảng.");
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 async function reviewPlatformPlanRequest(id, decision) {
